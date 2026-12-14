@@ -9,7 +9,7 @@ targets: [cli_bulk_download]
 
 - 対象: `cli_bulk_download` の `specs/current/cli_bulk_download/spec.md`
 - 実装の変更の補足: 下の「実装の変更」
-- 状態: 草案
+- 状態: 取り込み済み（v0.21.1）
 - 起こした日: 2026-12-14（JST）
 - 起こした役: Spec Steward
 - 対象 Issue: houki-egov-mcp #124（全文検索データで、振り仮名の付く字が条の先頭に移り、本文から抜ける）
