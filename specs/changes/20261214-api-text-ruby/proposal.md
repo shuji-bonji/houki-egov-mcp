@@ -97,7 +97,9 @@ ADDED 2、MODIFIED 0、REMOVED 0。新しい dir は `common_law_text`。ID は 
 1. **読みは捨てる（案 A）。** shuji の決定（2026-12-14 JST）。#124 の報告者の提案（「振り仮名の部分を除いて、字だけを本文に残す形」）と同じ
 2. **規則は共通の 1 か所（`common_law_text`）に置く。** shuji の決定（2026-12-14 JST）。dir の名前は Steward の案で、`common_errors` と同じ `common_` の形にした
 3. **版は 0.21.2（patch）。** 応答のフィールドは変えず、文字列の中の字が e-Gov の条文と合うようになる修正。同じ性質の v0.21.1（DB に入る字を直した）が patch だったので、それに揃える。minor にする理由になる「フィールドを足す」「LLM への案内を変える」はこの差分に無い。**勧める: 0.21.2**
+   - **決定（shuji、2026-12-14 JST）: 0.21.2（patch）**
 4. **`get_article_references`・`get_related_laws` の結果が変わりうる。** 参照を読み取る元の文から読みが抜けるので、法令名にルビのある法令（全件で 7 法令。激甚災害法など）への参照が、今は読み取れず、直した後は読み取れるようになる見込み。実際にそういう参照を持つ条では確かめていない（下の「確かめていない点」）。**勧める: この差分に含める（同じ `extractText()` を通るので、外すほうが手間がかかる）**
+   - 2026-12-14 15:23 JST に 1 条で確かめた範囲では、今も参照は読み取れていた（下の「確かめた値」）。結果が変わる条があるかは分かっていない
 5. **`cli_bulk_download` の 034 はそのまま残す。** 034 は取り込みの規則として `Rt` の扱いを自分で書いている。`common_law_text` の 001 に寄せて 034 から指す形にすると MODIFIED が 1 件増える。**勧める: この差分では触らず、001 の本文に「034 と同じ規則」と書く**
 6. **承認日。** front matter の `approved` と `pr` を、shuji がマージの前に書く
 
@@ -112,15 +114,16 @@ ADDED 2、MODIFIED 0、REMOVED 0。新しい dir は `common_law_text`。ID は 
 | `verify_citations` | `{ citations: [{ law_name: "刑法", article: "62" }] }` の `results[0].article.caption` が `（幇ほう助）` | 2026-12-14 15:11 JST、houki-egov-dev | 001 |
 | v0.21.1 の DB の字 | `search_fulltext` の `刑法 幇助した者` で 62 条が当たり、`caption` が `（幇助）`、`snippet` が `正犯を幇助した者は、従犯とする。` | 2026-12-14 14:42 JST、houki-egov-dev（DB は `last_full_dl_at: 2026-12-14T05:30:23Z`） | 001 |
 | `Rt` の中身の内訳（全件の zip） | 25,419 個のうち、読み 21,205、傍点 4,095、それ以外 119（6 法令） | `specs/releases/v0.21.1/20261214-ruby-in-fulltext/proposal.md` の「確かめた値」 | 001 |
+| 法令名（`meta.title` と `markdown` の見出し）にルビの読みが入るか | 入らない。`get_toc { law_name: "激甚災害に対処するための特別の財政援助等に関する法律", depth: 1, suppl: "none" }` の `meta.title` と `markdown` の 1 行目が `激甚災害に対処するための特別の財政援助等に関する法律`（XML の `LawTitle` は `激<Ruby>甚<Rt>じん</Rt></Ruby>災害に…`） | 2026-12-14 15:22 JST、houki-egov-dev | 001 |
+| 読みでも傍点でもない `Rt` が API の木でどう届くか | XML と同じ位置で届く。`get_law { law_name: "化学物質の審査及び製造等の規制に関する法律施行令", article: "1", paragraph: 1, item: 13 }` の `markdown` が `十三 ドデカクロロペンタシクロ［五・三・〇・〇二・六・〇三・九・〇四・八］デカン（別名マイレックス。…）`（XML は `〇<Rt>二・六</Rt>`・`〇<Rt>三・九</Rt>`・`〇<Rt>四・八</Rt>`）。001 の後もこの字のまま | 2026-12-14 15:23 JST、houki-egov-dev | 001 |
+| 法令名にルビのある法令への参照の読み取り | `get_article_references { law_name: "激甚災害に対処するための特別の財政援助等に関する法律施行令", article: "1" }` は、`法第二条第一項` などの 3 件を `law_name: "激甚災害に対処するための特別の財政援助等に関する法律"`・`law_id: "337AC0000000150"`・`resolved: true` で返した。この条では、今も読み取れている | 2026-12-14 15:23 JST、houki-egov-dev | 001 |
 | 次の仕様 ID | `SPEC-EGOV-COMMON-LAW-TEXT-001` | 2026-12-14 JST、`npx spec-ids next common_law_text`（spec-ids 0.4.0） | 001・002 |
 
 ## 確かめていない点
 
-- houki-egov-dev で動いている houki-egov-mcp の版。`get_toc` の応答に `truncated_by` が無かったので、0.21.0 より前の build の可能性がある。`extractText()` は main `3fce04f` でも `Rt` を除いていない（コードを読んで確かめた）
-- e-Gov 法令 API の木で、読みでも傍点でもない `Rt`（化合物名の肩付きの数字）が XML と同じ形で届くか。XML では確かめたが、API の応答では見ていない
-- `get_article_references`・`get_related_laws` で、法令名にルビのある法令への参照を持つ条の、今の結果と直した後の結果
+- houki-egov-dev で動いている houki-egov-mcp の版。2026-12-14 15:22 JST の `get_toc` の応答にも `truncated_by` が無かったので、0.21.0 より前の build を読み込んだままのプロセスが動いている（`npm run build` の後にサーバーを起動し直していない）。上の実測は、`extractText()` が変わっていない範囲では main `3fce04f` と同じ結果になる（コードを読んで確かめた）
+- `get_article_references`・`get_related_laws` で、読みを除くと結果が変わる条があるか。1 条（激甚災害法施行令 1 条）では今も読み取れていた
 - `get_attachment`・`list_attachments`・`get_law_file` が返す題に、ルビを通る経路があるか
-- 各ツールの `meta.title`（法令名）が、木の `LawTitle` から作られるか、e-Gov の法令の情報の欄から作られるか。木から作られるなら、法令名にルビのある 7 法令（激甚災害法など）で `meta.title` にも読みが入っている
 
 ## この差分の外で見つけたこと
 
