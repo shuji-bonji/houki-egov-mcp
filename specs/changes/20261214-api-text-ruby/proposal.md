@@ -1,6 +1,6 @@
 ---
-approved:
-pr:
+approved: 2026-12-14
+pr: 128
 implementation: required
 targets: [common_law_text, get_law, get_law_range, get_toc, verify_citations, get_article_references]
 ---
