@@ -30,6 +30,15 @@
  *  - 別表 (AppdxTable / AppdxNote / AppdxFig / AppdxStyle) は article_num=`Appendix{idx}` で格納
  *  - chapter_path は walk 中に蓄積した Title を半角空白で連結 (例: `第一章　総則 第一節　目的`)
  *  - body_raw は ArticleCaption / ArticleTitle を除く全テキストを連結 (改行は Paragraph 境界)
+ *
+ * 文の途中の要素 (v0.21.1。SPEC-EGOV-CLI-BULK-DOWNLOAD-034・035、#124):
+ *  - fast-xml-parser は、字と要素が混ざった文（`正犯を<Ruby>幇<Rt>ほう</Rt></Ruby>助した者`）を
+ *    要素ごとのキーと残りの字（`#text`）に分けるので、要素が文のどこにあったかが残らない。
+ *    そのため、解析の前に `flattenInlineElements()` で XML 文字列から囲みを外しておく
+ *  - 読みと傍点の Rt（ひらがな・カタカナ・ー・ヽ・・ だけ）は中身ごと捨てる。
+ *    それ以外の Rt（化合物名の肩付きの数字など）は、囲みだけを外して字のすぐ後ろに残す
+ *  - Ruby / Sup / Sub / Line は囲みだけを外す
+ *  - ArithFormula は、親が Sentence で、中が字と図（Fig）だけのときに囲みを外す
  */
 
 import { XMLParser } from 'fast-xml-parser';
@@ -125,6 +134,68 @@ const xmlParser = new XMLParser({
   parseAttributeValue: false,
 });
 
+/** 読みと傍点の `Rt` の中身（ひらがな・カタカナ・長音・`ヽ`・`・` だけ。空も含む） */
+const READING_OR_EMPHASIS_RT = /^[ぁ-ゖァ-ヺーヽ・]*$/;
+/** 中が字だけの `Rt` */
+const RT_ELEMENT = /<Rt>([^<]*)<\/Rt>/g;
+/** 囲みだけを外す要素のタグ（`SupplProvision`・`Subitem1` などの長い名前には当たらない） */
+const INLINE_WRAPPER_TAG = /<\/?(?:Ruby|Rt|Sup|Sub|Line)(?:\s[^>]*)?\/?>/g;
+/** 開始タグ・終了タグ・空要素タグ（`<?xml …?>` と `<!-- … -->` には当たらない） */
+const ANY_TAG = /<(\/?)([A-Za-z][A-Za-z0-9]*)(?:\s[^>]*?)?(\/?)>/g;
+/** 字と図（`<Fig …/>`）だけ */
+const TEXT_AND_FIG_ONLY = /^(?:[^<]|<Fig(?:\s[^>]*?)?\/>)*$/;
+const ARITH_FORMULA_CLOSE = '</ArithFormula>';
+
+/**
+ * 文の途中の要素の字を、XML に書かれた位置に残すために、解析の前に囲みを外す
+ * （SPEC-EGOV-CLI-BULK-DOWNLOAD-034・035）。
+ *
+ * - 読みと傍点の `Rt` は中身ごと除く。それ以外の `Rt` は中身を字のすぐ後ろに残す
+ * - `Ruby`・`Sup`・`Sub`・`Line` は囲みだけを外す
+ * - `Sentence` のすぐ下の `ArithFormula` は、中が字と図だけのときに囲みを外す
+ */
+export function flattenInlineElements(xml: string): string {
+  const withoutReadings = xml.replace(RT_ELEMENT, (_whole, inner: string) =>
+    READING_OR_EMPHASIS_RT.test(inner) ? '' : inner
+  );
+  return unwrapSentenceFormulas(withoutReadings.replace(INLINE_WRAPPER_TAG, ''));
+}
+
+/**
+ * `Sentence` のすぐ下にあり、中が字と図だけの `ArithFormula` の囲みを外す。
+ * 中の前後の空白と改行は落とす。ほかの親の下の数式と、中に文・一覧・表を持つ数式はそのまま残す。
+ */
+function unwrapSentenceFormulas(xml: string): string {
+  if (!xml.includes('<ArithFormula')) return xml;
+  const parents: string[] = [];
+  let out = '';
+  let copiedUntil = 0;
+  ANY_TAG.lastIndex = 0;
+  for (let m = ANY_TAG.exec(xml); m !== null; m = ANY_TAG.exec(xml)) {
+    const [, closing, name, selfClosing] = m;
+    if (closing) {
+      parents.pop();
+      continue;
+    }
+    if (selfClosing) continue;
+    if (name === 'ArithFormula' && parents[parents.length - 1] === 'Sentence') {
+      const innerStart = ANY_TAG.lastIndex;
+      const innerEnd = xml.indexOf(ARITH_FORMULA_CLOSE, innerStart);
+      if (innerEnd >= 0) {
+        const inner = xml.slice(innerStart, innerEnd);
+        if (TEXT_AND_FIG_ONLY.test(inner)) {
+          out += `${xml.slice(copiedUntil, m.index)}${inner.trim()}`;
+          copiedUntil = innerEnd + ARITH_FORMULA_CLOSE.length;
+          ANY_TAG.lastIndex = copiedUntil;
+          continue;
+        }
+      }
+    }
+    parents.push(name);
+  }
+  return `${out}${xml.slice(copiedUntil)}`;
+}
+
 /**
  * 法令標準 XML をパースして ParsedLaw を返す。
  *
@@ -133,7 +204,7 @@ const xmlParser = new XMLParser({
 export function parseLawXml(xml: string): ParsedLaw {
   let tree: Record<string, unknown>;
   try {
-    tree = xmlParser.parse(xml) as Record<string, unknown>;
+    tree = xmlParser.parse(flattenInlineElements(xml)) as Record<string, unknown>;
   } catch (err) {
     throw new XmlParseError(`fast-xml-parser に失敗: ${(err as Error).message}`);
   }

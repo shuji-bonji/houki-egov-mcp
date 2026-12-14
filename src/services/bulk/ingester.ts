@@ -127,8 +127,10 @@ const CSV_PATTERN = /(?:^|\/)([^/]*\.csv)$/i;
  *
  * - 1: v0.5.0 (normalize 適用)
  * - 2: v0.5.1 (xml-parser が Part (編) 配下の Article を拾うよう修正)
+ * - 3: v0.21.1 (読みと傍点のルビを捨て、文の途中のルビ・上付き・下付き・傍線・数式の字を元の位置に置く。
+ *      SPEC-EGOV-CLI-BULK-DOWNLOAD-034・035、#124)
  */
-export const INGEST_VERSION = 2;
+export const INGEST_VERSION = 3;
 
 /** 西暦変換用の元号オフセット */
 const ERA_OFFSETS: Record<string, number> = {
