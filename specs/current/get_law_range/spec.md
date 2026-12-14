@@ -331,6 +331,7 @@ tools/list の inputSchema の `suppl_index` は `type: "integer"`、`minimum: 1
 - 条の途中で打ち切ること（上限を超えても 1 条目は丸ごと返し、2 条目以降は条の単位で打ち切る）
 - 範囲の目次だけを返すこと（目次は `get_toc`）
 - `format` を選ぶこと（応答は markdown と `range`・`articles` の両方を常に返す）
+- ルビの読みと傍点を文字列で返すこと（SPEC-EGOV-COMMON-LAW-TEXT-001。読みは `get_law` の `format: "json"` の木で見る）
 
 ## 未決
 

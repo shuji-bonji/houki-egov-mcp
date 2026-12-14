@@ -13,7 +13,7 @@
 ## 仕様 ID
 
 - 形式は `SPEC-<領域>-<機能>-<3 桁>` です（例: `SPEC-EGOV-GET-LAW-001`）。領域 `EGOV` はこのリポジトリを表します。機能は `specs/current/<dir>/spec.md` のディレクトリ名を大文字にし、`_` を `-` にしたものです（`get_law` → `GET-LAW`）。番号は機能ごとに 001 からの通し番号です。
-- ディレクトリ名は、MCP ツールならツール名そのもの（`get_law`）です。ツールでない外から見える単位は、`common_errors`（全ツールに共通するエラー応答と引数の検査）、`db_schema`（ローカル DB）、`cli_<コマンド>`（`cli_entry` / `cli_bulk_download` / `cli_sync` / `cli_status`）に置きます。spec.md の front matter の `kind` に `tool` / `common` / `db` / `cli` のどれかを書きます。
+- ディレクトリ名は、MCP ツールならツール名そのもの（`get_law`）です。ツールでない外から見える単位は、`common_errors`（全ツールに共通するエラー応答と引数の検査）、`common_law_text`（e-Gov 法令 API から取った条文を文字列にするときの字の扱い）、`db_schema`（ローカル DB）、`cli_<コマンド>`（`cli_entry` / `cli_bulk_download` / `cli_sync` / `cli_status`）に置きます。spec.md の front matter の `kind` に `tool` / `common` / `db` / `cli` のどれかを書きます。
 - 機能ごとに数列を分けるので、並行するブランチが衝突するのは同じ機能の仕様を同時に足したときだけです。`spec-ids check` は、見出しの ID の機能がディレクトリ名と一致することも検査します。
 - 一度使った番号はその機能の中で再利用しません。仕様を外すときは `specs/changes/` の `REMOVED` に書き、テストからも ID を外します。
 - 新しい ID は `npx spec-ids next specs/current/<dir>/spec.md`（またはディレクトリ名 `npx spec-ids next get_law`）で取ります。その機能の見出しの最大番号 +1 です。複数なら `--count 3`。番号の予約はしないので、同じ番号が 2 つの見出しに現れたら、マージ時に `spec-ids check` の重複検知で止まります。

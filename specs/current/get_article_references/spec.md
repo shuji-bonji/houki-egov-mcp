@@ -444,6 +444,7 @@ tools/list の inputSchema の `paragraph` は `type: "integer"`、`minimum: 1` 
 - 逆方向の参照（この条を引用している他の条）を返すこと
 - 附則の中の条を対象にすること（本則の条だけ。附則の条は `get_law` の `suppl_index` で読む）
 - 本文の「附則第N条」が、どの附則の条かを特定すること（`kind: "suppl"`・`resolved: false` で返す）
+- 参照と委任を読み取る文に、ルビの読みと傍点を含めること（SPEC-EGOV-COMMON-LAW-TEXT-001）
 
 ## 未決
 

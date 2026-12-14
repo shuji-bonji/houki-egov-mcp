@@ -403,6 +403,7 @@ tools/list の inputSchema の `suppl_index` は `type: "integer"`、`minimum: 1
 - 改正履歴を返すこと（`get_law_revisions`）
 - 通達・判例など e-Gov 以外の資料を返すこと（`OUT_OF_SCOPE` を返す）
 - 条文に解釈や判断を加えること
+- ルビの読みと傍点を文字列で返すこと（SPEC-EGOV-COMMON-LAW-TEXT-001。読みは `get_law` の `format: "json"` の木で見る）
 
 ## 未決
 

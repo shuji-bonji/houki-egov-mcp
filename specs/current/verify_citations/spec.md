@@ -397,6 +397,7 @@ tools/list の inputSchema の `citations.items.properties.paragraph` は `type:
 - 51 件以上の引用を 1 回で確かめること
 - 通達・判例など houki-egov の管轄外の文書の引用を確かめること（`OUT_OF_SCOPE` を返すだけ）
 - 件ごとに別の時点を指定すること（`at` は全件に同じ時点を使う）
+- 条の見出しにルビの読みと傍点を入れること（SPEC-EGOV-COMMON-LAW-TEXT-001）
 
 ## 未決
 

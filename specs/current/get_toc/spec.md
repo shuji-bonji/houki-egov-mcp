@@ -292,6 +292,7 @@ tools/list の inputSchema の `depth` は `type: "integer"`、`minimum: 1` を�
 - 題名が e-Gov の改正履歴に無い古い改正法に、題名を付けること
 - `format` を選ぶこと（応答は markdown と構造化した目次の両方を常に返す）
 - 応答の大きさや文字数で目次を打ち切ること（`truncated` は `depth` で刈ったときだけ `true`。文字数の上限で打ち切るのは `get_law_range` の `range.truncated`）
+- ルビの読みと傍点を文字列で返すこと（SPEC-EGOV-COMMON-LAW-TEXT-001。読みは `get_law` の `format: "json"` の木で見る）
 
 ## 未決
 

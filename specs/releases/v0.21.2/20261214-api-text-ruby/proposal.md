@@ -9,7 +9,7 @@ targets: [common_law_text, get_law, get_law_range, get_toc, verify_citations, ge
 
 - 対象: 新しく作る `specs/current/common_law_text/spec.md`（`kind: common`）と、そこを指す 5 つのツールの spec.md
 - 実装の変更の補足: 下の「実装の変更」
-- 状態: 草案
+- 状態: 取り込み済み（v0.21.2）
 - 起こした日: 2026-12-14（JST）
 - 起こした役: Spec Steward
 - 対象 Issue: houki-egov-mcp #127（`get_law`・`get_law_range`・`get_toc` が、ルビの読みを字のすぐ後ろに入れて返す）
