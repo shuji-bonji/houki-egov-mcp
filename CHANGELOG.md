@@ -37,12 +37,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - **e-Gov 法令 API から取った条文を文字列にするとき、読みと傍点のルビを入れない**（#127）: `Rt` の中身がひらがな・カタカナ・長音・`ヽ`・`・` だけのときは入れず、ルビの付く字は元の位置のまま返します。それ以外の `Rt`（化合物名の肩付きの数字など）は、今までどおり字のすぐ後ろに置きます。分け方は 0.21.1 の取り込み（SPEC-EGOV-CLI-BULK-DOWNLOAD-034）と同じです。`get_law`・`get_law_range`・`get_toc` の `markdown` と見出し、`verify_citations` の条の見出し、`get_article_references`・`get_related_laws` が参照を読み取る元の文に同じ規則を使います（SPEC-EGOV-COMMON-LAW-TEXT-001）
+- **`get_article_references` が、法令名にルビのある法令への参照を同じ法令の中の参照として返していた**（2026-12-14 の公開の後に確かめて書き足しました）: 0.21.1 までは、`激甚災害に対処するための特別の財政援助等に関する法律（昭和三十七年法律第百五十号）第二条第一項` のような引用で、法令名に読み（`激甚じん災害`）が混ざって法令名と一致せず、法令番号の `第百五十号` を号として、後ろの `第二条第一項` を呼んだ法令の条として（どちらも `kind: "internal"`）返していました。0.21.2 は `kind: "external"`・`law_id: "337AC0000000150"`・`resolved: true` で返します。e-Gov の全件の zip（2026-12-14 JST）の本則では、84 段落（80 法令）の結果が変わり、すべて正しい `external` になりました。参照先は、激甚災害法とその施行令、へき地教育振興法とその施行規則、日韓大陸棚の共同開発に関する特別措置法、と畜場法の 6 法令です
+- **`list_attachments`・`get_attachment` の `location.title`・`location.related_article` にも、読みと傍点が入りません**（同じく書き足しました）: 泡消火薬剤の技術上の規格を定める省令の別図第１の `related_article` が、`標準発泡ぽうノズル（第１２条関係）` から `標準発泡ノズル（第１２条関係）` になります
 - 読みが要るときは、`get_law` の `format: "json"` の `data.node` で見られます。e-Gov の木をそのまま返すので、`Ruby` と `Rt` のノードが残ります（SPEC-EGOV-COMMON-LAW-TEXT-002）
 
 ### Added
 
 - **仕様の文書 `specs/current/common_law_text/spec.md`**: e-Gov 法令 API から取った条文を文字列にするときの字の扱いを、複数のツールに共通する規則として 1 か所に置きました。`get_law`・`get_law_range`・`get_toc`・`verify_citations`・`get_article_references` の spec.md の「できないこと」からここを指します
-- **受入テスト**: `src/spec-tests/20261214-api-text-ruby/`
+- **受入テスト**: `src/spec-tests/20261214-api-text-ruby/`、`src/spec-tests/20261214-law-text-attachments/`（公開の後に足した、添付の置き場所と参照の読み取りのテスト。実装は変えていません）
 
 ### Changed
 
