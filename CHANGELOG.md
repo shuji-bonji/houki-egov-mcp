@@ -15,6 +15,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - `search_fulltext` のキーワード中の漢数字の条番号（「民法 第七百九条」）を boost に使う（v0.7.0 は `get_law` の引数だけ）
 
+## [0.21.2] - 2026-12-14
+
+🐛 **patch リリース** — `get_law`・`get_law_range`・`get_toc`・`verify_citations` が、ルビ（振り仮名）の読みを字のすぐ後ろに入れて返していた不具合を直しました（`幇ほう助` → `幇助`）。仕様 PR [#128](https://github.com/shuji-bonji/houki-egov-mcp/pull/128)（`20261214-api-text-ruby`）で承認した差分を実装し、`specs/current/` に取り込みました。閉じる Issue: #127。
+
+> - DB のスキーマの版（3）と `INGEST_VERSION`（3）は変えていません。0.21.1 で入れ直した DB はそのまま使えます。DB の入れ直しは要りません
+> - 応答のフィールドは変えていません。変わるのは文字列の中の字だけです
+> - 0.21.1 の DB と合わせると、同じ条が `search_fulltext` と `get_law` で同じ字になります
+
+### 互換性
+
+| 場面 | 0.21.1 | 0.21.2 |
+| --- | --- | --- |
+| `get_law { law_name: "刑法", article: "62" }` の `markdown` | `（幇ほう助）`、`正犯を幇ほう助した者は、従犯とする。` | `（幇助）`、`正犯を幇助した者は、従犯とする。` |
+| `get_law_range { law_name: "刑法", path: "Part1/Chapter11" }` の `articles[2].caption` | `（幇ほう助）` | `（幇助）` |
+| `get_toc { law_name: "住宅の品質確保の促進等に関する法律" }` の `toc[6].title` | `第七章　瑕疵かし担保責任` | `第七章　瑕疵担保責任` |
+| `verify_citations` の `results[].article.caption`（刑法 62 条） | `（幇ほう助）` | `（幇助）` |
+| 化合物名の肩付きの数字（化審法施行令 1 条 1 項 13 号） | `［五・三・〇・〇二・六・〇三・九・〇四・八］デカン` | 同じ |
+| `get_law` の `format: "json"` の `data.node` | `Ruby` と `Rt` のノードがある | 同じ |
+
+### Fixed
+
+- **e-Gov 法令 API から取った条文を文字列にするとき、読みと傍点のルビを入れない**（#127）: `Rt` の中身がひらがな・カタカナ・長音・`ヽ`・`・` だけのときは入れず、ルビの付く字は元の位置のまま返します。それ以外の `Rt`（化合物名の肩付きの数字など）は、今までどおり字のすぐ後ろに置きます。分け方は 0.21.1 の取り込み（SPEC-EGOV-CLI-BULK-DOWNLOAD-034）と同じです。`get_law`・`get_law_range`・`get_toc` の `markdown` と見出し、`verify_citations` の条の見出し、`get_article_references`・`get_related_laws` が参照を読み取る元の文に同じ規則を使います（SPEC-EGOV-COMMON-LAW-TEXT-001）
+- 読みが要るときは、`get_law` の `format: "json"` の `data.node` で見られます。e-Gov の木をそのまま返すので、`Ruby` と `Rt` のノードが残ります（SPEC-EGOV-COMMON-LAW-TEXT-002）
+
+### Added
+
+- **仕様の文書 `specs/current/common_law_text/spec.md`**: e-Gov 法令 API から取った条文を文字列にするときの字の扱いを、複数のツールに共通する規則として 1 か所に置きました。`get_law`・`get_law_range`・`get_toc`・`verify_citations`・`get_article_references` の spec.md の「できないこと」からここを指します
+- **受入テスト**: `src/spec-tests/20261214-api-text-ruby/`
+
+### Changed
+
+- 読みと傍点の `Rt` の判定を `src/utils/ruby.ts` の 1 か所に置き、取り込み（`src/services/bulk/xml-parser.ts`）と条文の取り出し（`src/services/law-tree.ts`）の両方から使うようにしました。取り込みの結果は変わりません
+- 仕様 ID では ADDED 2 件（SPEC-EGOV-COMMON-LAW-TEXT-001・002）です
+
+### Documentation
+
+- README: ツール一覧の `get_law` の行に、読みと傍点のルビは返さないことと、読みは `format: "json"` で見られることを書きました
+
 ## [0.21.1] - 2026-12-14
 
 🐛 **patch リリース** — 一括ダウンロードの取り込みで、ルビ（振り仮名）の付く字が条の見出し・本文の先頭に移り、元の位置から抜けていた不具合を直しました。仕様 PR [#125](https://github.com/shuji-bonji/houki-egov-mcp/pull/125)（`20261214-ruby-in-fulltext`）で承認した差分を実装し、`specs/current/` に取り込みました。閉じる Issue: #124。
