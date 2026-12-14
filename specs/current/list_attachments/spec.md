@@ -246,6 +246,7 @@ e-Gov の法令本文の取得（`https://laws.e-gov.go.jp/api/2/law_data/<law_i
 - pdf の添付の本文を読むこと（pdf-reader-mcp の `read_url` に `url` を渡す）
 - 図の中身（別表の表の値など）をテキストにすること
 - 複数の時点の添付の一覧を比べること（時点ごとに `at` を変えて呼ぶ）
+- `location` の題と関係条文に、ルビの読みと傍点を入れること（SPEC-EGOV-COMMON-LAW-TEXT-001）
 
 ## 未決
 

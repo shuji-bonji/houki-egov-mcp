@@ -12,7 +12,7 @@ introduced_by: 20261214-api-text-ruby
 
 ## アクター
 
-- 利用者: MCP クライアント（LLM エージェント）。`get_law`・`get_law_range`・`get_toc`・`verify_citations`・`get_article_references`・`get_related_laws` の応答を読む
+- 利用者: MCP クライアント（LLM エージェント）。`get_law`・`get_law_range`・`get_toc`・`verify_citations`・`list_attachments`・`get_attachment`・`get_article_references` の応答を読む
 
 ## できること
 
@@ -33,7 +33,8 @@ e-Gov 法令 API から取った条文にルビ（`Ruby` の中の `Rt`）があ
 | `get_law_range` | `markdown`、`articles[].caption`、`range.titles` |
 | `get_toc` | `markdown`、`toc[].title`（下の階層も）、`suppl_provisions[]` の見出しと条の見出し |
 | `verify_citations` | `results[].article.caption` |
-| `get_article_references`・`get_related_laws` | 参照と委任を読み取る元の文（読みと傍点を除いた文から読み取る） |
+| `list_attachments`・`get_attachment` | `location.title`・`location.related_article`（別表・様式・別図の題と関係条文。条の中の図では条名と条の見出し） |
+| `get_article_references` | 参照と委任を読み取る元の文（読みと傍点を除いた文から読み取る） |
 
 例: e-Gov 法令 API の応答と、返す文字列（2026-12-14 JST に確かめた応答の形）。
 
@@ -43,6 +44,8 @@ e-Gov 法令 API から取った条文にルビ（`Ruby` の中の `Rt`）があ
 | `get_law_range { law_name: "刑法", path: "Part1/Chapter11" }` | 同じ | `articles[2].caption` が `（幇助）` |
 | `get_toc { law_name: "住宅の品質確保の促進等に関する法律", depth: 1 }` | `第七章　<Ruby>瑕疵<Rt>かし</Rt></Ruby>担保責任` | `toc[6].title` が `第七章　瑕疵担保責任` |
 | `verify_citations { citations: [{ law_name: "刑法", article: "62" }] }` | 同じ | `results[0].article.caption` が `（幇助）` |
+| `list_attachments { law_name: "泡消火薬剤の技術上の規格を定める省令" }` | `標準発<Ruby>泡<Rt>ぽう</Rt></Ruby>ノズル（第１２条関係）` | `attachments[0].location.related_article` が `標準発泡ノズル（第１２条関係）` |
+| `get_article_references { law_name: "防災庁設置法", article: "4", paragraph: 2 }` | `激<Ruby>甚<Rt>じん</Rt></Ruby>災害に対処するための特別の財政援助等に関する法律（昭和三十七年法律第百五十号）第二条第一項` | `kind: "external"`・`law_id: "337AC0000000150"`・`article: "2"`・`paragraph: 1`・`resolved: true` の参照 1 件 |
 
 例: `Rt` の中身ごとの扱い。
 
@@ -52,7 +55,7 @@ e-Gov 法令 API から取った条文にルビ（`Ruby` の中の `Rt`）があ
 | `<Ruby>砒<Rt>ひ</Rt>素</Ruby>` | `砒素` |
 | `トリシクロ［三・三・<Ruby>一<Rt>三</Rt></Ruby>・<Ruby>一<Rt>七</Rt></Ruby>］デシ` | `トリシクロ［三・三・一三・一七］デシ` |
 
-v0.21.1 までは、`Rt` の中身をすべて字のすぐ後ろに入れていた（`（幇ほう助）`、`正犯を幇ほう助した者は、従犯とする。`、`第七章　瑕疵かし担保責任`。#127）。
+v0.21.1 までは、`Rt` の中身をすべて字のすぐ後ろに入れていた（`（幇ほう助）`、`正犯を幇ほう助した者は、従犯とする。`、`第七章　瑕疵かし担保責任`。#127）。`get_article_references` は、法令名にルビのある法令を法令名と法令番号で引用している文で、法令名が読みのために一致せず、法令番号の `第百五十号` と後ろの条を同じ法令の中の参照（`kind: "internal"`）として返していた（e-Gov の全件の zip（2026-12-14 JST）の本則で 84 段落、80 法令。参照先は激甚災害法とその施行令、へき地教育振興法など 6 法令）。
 
 ### SPEC-EGOV-COMMON-LAW-TEXT-002 e-Gov の木をそのまま返す応答には、ルビの読みが残る
 

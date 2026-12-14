@@ -275,6 +275,7 @@ SPEC-EGOV-GET-ATTACHMENT-009 のエラーは、`hint` に別の時点（`at`）�
 - 保存したファイルを消すこと
 - pdf の本文を読むこと（pdf-reader-mcp に `url` か `saved.path` を渡す）
 - 添付ファイルの一覧を返すこと（`list_attachments`）
+- `location` の題と関係条文に、ルビの読みと傍点を入れること（SPEC-EGOV-COMMON-LAW-TEXT-001）
 
 ## 未決
 
