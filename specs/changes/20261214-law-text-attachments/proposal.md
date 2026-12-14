@@ -1,6 +1,6 @@
 ---
-approved:
-pr:
+approved: 2026-12-14
+pr: 130
 implementation: none
 targets: [common_law_text, list_attachments, get_attachment]
 ---
