@@ -42,6 +42,7 @@
  */
 
 import { XMLParser } from 'fast-xml-parser';
+import { isReadingOrEmphasisRt } from '../../utils/ruby.js';
 
 /** パース後の法令メタ */
 export interface ParsedLaw {
@@ -134,8 +135,6 @@ const xmlParser = new XMLParser({
   parseAttributeValue: false,
 });
 
-/** 読みと傍点の `Rt` の中身（ひらがな・カタカナ・長音・`ヽ`・`・` だけ。空も含む） */
-const READING_OR_EMPHASIS_RT = /^[ぁ-ゖァ-ヺーヽ・]*$/;
 /** 中が字だけの `Rt` */
 const RT_ELEMENT = /<Rt>([^<]*)<\/Rt>/g;
 /** 囲みだけを外す要素のタグ（`SupplProvision`・`Subitem1` などの長い名前には当たらない） */
@@ -156,7 +155,7 @@ const ARITH_FORMULA_CLOSE = '</ArithFormula>';
  */
 export function flattenInlineElements(xml: string): string {
   const withoutReadings = xml.replace(RT_ELEMENT, (_whole, inner: string) =>
-    READING_OR_EMPHASIS_RT.test(inner) ? '' : inner
+    isReadingOrEmphasisRt(inner) ? '' : inner
   );
   return unwrapSentenceFormulas(withoutReadings.replace(INLINE_WRAPPER_TAG, ''));
 }

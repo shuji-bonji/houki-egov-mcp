@@ -21,19 +21,27 @@
  *   - "30_2" → 第三十条の二
  */
 
+import { isReadingOrEmphasisRt } from '../utils/ruby.js';
 import type { LawNode } from './egov-client.js';
 
 // 内部利用と law-service 等への re-export
 export type { LawNode };
 
 /**
- * 任意のノード以下の文字列を全て連結して返す。
+ * 任意のノード以下の文字列を連結して返す。
+ *
+ * ルビの読みと傍点（`Rt` の中身がひらがな・カタカナ・長音・`ヽ`・`・` だけ）は入れない。
+ * それ以外の `Rt`（化合物名の肩付きの数字など）は、振られている字のすぐ後ろにそのまま入れる
+ * （SPEC-EGOV-COMMON-LAW-TEXT-001。分け方は取り込みの SPEC-EGOV-CLI-BULK-DOWNLOAD-034 と同じ）。
+ * 上付き・下付き・数式の字は、木の並びのまま入れる。
  */
 export function extractText(node: LawNode | string | null | undefined): string {
   if (node == null) return '';
   if (typeof node === 'string') return node;
   if (!node.children) return '';
-  return node.children.map(extractText).join('');
+  const text = node.children.map(extractText).join('');
+  if (node.tag === 'Rt' && isReadingOrEmphasisRt(text)) return '';
+  return text;
 }
 
 /**
