@@ -8,7 +8,7 @@ targets: [common_law_text, list_attachments, get_attachment]
 # 変更: `common_law_text` の 001 に、添付の置き場所と、参照の読み取りで直った範囲を書く（egov #127 の続き）
 
 - 対象: `specs/current/common_law_text/spec.md` の SPEC-EGOV-COMMON-LAW-TEXT-001、`list_attachments`・`get_attachment` の spec.md の「できないこと」
-- 状態: 草案。実装の変更は無いので、この仕様 PR の中で `specs/current/` に反映してある
+- 状態: 取り込み済み。仕様 PR の中で `specs/current/` に反映し、受入テストと CHANGELOG を足した PR の最終コミットで `specs/releases/v0.21.2/` へ移した
 - 起こした日: 2026-12-14（JST）
 - 起こした役: Spec Steward
 - 対象 Issue: houki-egov-mcp #127（v0.21.2 で対応済み）。`specs/releases/v0.21.2/20261214-api-text-ruby/proposal.md` の「確かめていない点」の 2 つを確かめた結果を、仕様に書き足す
