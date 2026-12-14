@@ -1,6 +1,6 @@
 ---
-approved:
-pr:
+approved: 2026-12-14
+pr: 125
 implementation: required
 targets: [cli_bulk_download]
 ---
