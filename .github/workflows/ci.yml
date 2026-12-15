@@ -27,6 +27,10 @@ jobs:
       - name: Check formatting
         run: npm run format:check
 
+      # package.json の版と server.json・.claude-plugin/plugin.json の版がそろっているか
+      - name: Check versions
+        run: node scripts/sync-version.mjs --check
+
   spec-gate:
     # 仕様 ID とテストの突き合わせ（AGENTS.md「仕様 ID」）
     runs-on: ubuntu-latest

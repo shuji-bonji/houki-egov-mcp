@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- 版を上げる `npm version <patch|minor|major>` で、`server.json`（MCP レジストリに登録する版。`version` と `packages[].version`）と `.claude-plugin/plugin.json` の `version` も同じ版にし、同じコミットに入れるようにしました（`package.json` の `version` スクリプトから `scripts/sync-version.mjs` を呼ぶ）。CI の lint ジョブでは `node scripts/sync-version.mjs --check` で 3 つのファイルの版がそろっているかを確かめます。npm で配布する中身（`dist/`）は変わりません
+
 ### In progress (Phase 2 — 残作業)
 
 - Phase 2-13: API enrichment（`category` / `revisions_meta` / PreviousEnforced・Repeal の精緻化）

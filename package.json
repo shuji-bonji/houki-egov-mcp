@@ -65,6 +65,7 @@
     "format": "biome format --write src",
     "format:check": "biome format src",
     "prepublishOnly": "npm run build",
+    "version": "node scripts/sync-version.mjs && git add server.json .claude-plugin/plugin.json",
     "check": "biome check --write src"
   },
   "dependencies": {
