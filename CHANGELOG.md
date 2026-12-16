@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+0.22.1（patch）で出す予定の変更です。`INGEST_VERSION` を 4 から 5 に上げます。DB のスキーマの版（3）は変えません。0.22.0 以前に作った DB は、`--bulk-download-everything` の実行が 1 回要ります（`search_fulltext` の `note` と `--status` の `[WARN]` が案内します）。仕様 PR [#141](https://github.com/shuji-bonji/houki-egov-mcp/pull/141)（`20261217-ingest-document-order`）で承認した差分の実装です。閉じる Issue: #134。
+
+### 互換性
+
+| 場面 | 0.22.0 | 0.22.1 |
+| --- | --- | --- |
+| 0.22.0 で作った DB を 0.22.1 の `search_fulltext` で引く | `ingest: { db_version: 4, current_version: 4, outdated: false }` | `ingest: { db_version: 4, current_version: 5, outdated: true }` と、入れ直しを案内する `note`・`next_actions` |
+| 0.22.1 の `--bulk-download-everything` で入れ直した DB を引く | — | `ingest: { db_version: 5, current_version: 5, outdated: false }`。並びの違っていた行の `snippet` が XML の順になる |
+| 0.22.1 で作った DB を 0.22.0 で引く | — | 引ける。`ingest` は `{ db_version: 5, current_version: 4, outdated: false }` で、案内は出ない |
+| 語の検索の当たり外れ | — | 変わらない（字は全部入っていたため） |
+
+### Fixed
+
+- **取り込んだ本文の字を、XML に書かれた順に並べるようにしました**（#134）: 0.22.0 までは、同じ親の下の要素を種類ごとにまとめて読んでいたため、号と表が交互に並ぶ別表では「号、号、表、表」の順に、文の途中に引用の表がある改正規定では引用の字が文の前に移って、DB に入りました。0.22.1 では、例えば `第二条中「<QuoteStruct>表Ｃ</QuoteStruct>」を削る。` の本文は `表Ｃ第二条中「」を削る。` ではなく `第二条中「表Ｃ」を削る。` になります。並びの違いが無い行の本文、行の数・番号・見出し、改行の位置、表の欄を区切らないこと、附則の別表類の番号の振り方は変わりません（SPEC-EGOV-CLI-BULK-DOWNLOAD-040）
+- **受入テスト**: `src/spec-tests/20261217-ingest-document-order/`
+
 ## [0.22.0] - 2026-12-17
 
 `INGEST_VERSION` を 3 から 4 に上げます。DB のスキーマの版（3）は変えません。0.21.2 以前に作った DB は、`--bulk-download-everything` の実行が 1 回要ります。仕様 PR [#136](https://github.com/shuji-bonji/houki-egov-mcp/pull/136)（`20261214-ingest-preamble-appendix`）で承認した差分の実装です。あわせて、仕様 PR [#137](https://github.com/shuji-bonji/houki-egov-mcp/pull/137)（`20261214-read-preamble-suppl-appendix`）で承認した、取得のツールで前文と附則の別表・様式・付録を読む差分を実装します。閉じる Issue: #132・#133。

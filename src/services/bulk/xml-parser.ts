@@ -44,6 +44,16 @@
  *    それ以外の Rt（化合物名の肩付きの数字など）は、囲みだけを外して字のすぐ後ろに残す
  *  - Ruby / Sup / Sub / Line は囲みだけを外す
  *  - ArithFormula は、親が Sentence で、中が字と図（Fig）だけのときに囲みを外す
+ *
+ * 要素の並び (v0.22.1。SPEC-EGOV-CLI-BULK-DOWNLOAD-040、#134):
+ *  - XML は fast-xml-parser の `preserveOrder: true` で、文書の並びを保った木（`XmlNode`）として読む。
+ *    本文の字は、その木の子を XML に書かれた順にたどって集める。号と表が交互に並ぶ別表や、
+ *    文の途中の引用（QuoteStruct）も、XML の順のまま本文に入る
+ *  - 並びを保たない読み方（0.22.0 まで）は、同じ親の下の子を要素の種類ごとにまとめ、親のすぐ下の字を
+ *    子の要素の字の後ろに置いていた
+ *  - 改行を入れる位置、本文から除く字、行の切り出しと行の番号の振り方は 0.22.0 と同じ。
+ *    行を切り出す順（編章節 → 条、別表の種類の順）も変えない
+ *  - `flattenInlineElements()` は今までどおり解析の前に当てる（字の扱いの規則は並びと別のため）
  */
 
 import { XMLParser } from 'fast-xml-parser';
@@ -102,47 +112,26 @@ export class XmlParseError extends Error {
   }
 }
 
-/** 配列で扱う必要のある要素一覧 (XMLParser の isArray 用) */
-const ARRAY_ELEMENTS = new Set([
-  'Part',
-  'Chapter',
-  'Section',
-  'Subsection',
-  'Division',
-  'Article',
-  'Paragraph',
-  'Item',
-  'Sentence',
-  'Subitem1',
-  'Subitem2',
-  'Subitem3',
-  'Subitem4',
-  'Subitem5',
-  'Subitem6',
-  'Subitem7',
-  'Subitem8',
-  'Subitem9',
-  'Subitem10',
-  'Column',
-  'TableRow',
-  'TableColumn',
-  'SupplProvision',
-  'AppdxTable',
-  'AppdxNote',
-  'AppdxFig',
-  'AppdxStyle',
-  'AppdxFormat',
-  'Appdx',
-  'SupplProvisionAppdxTable',
-  'SupplProvisionAppdxStyle',
-  'SupplProvisionAppdx',
-]);
+/**
+ * 文書の並びを保った XML の要素（SPEC-EGOV-CLI-BULK-DOWNLOAD-040）。
+ * `children` は子の要素と字を XML に書かれた順に持つ。字は前後の空白を除いたもの（空なら持たない）
+ */
+interface XmlNode {
+  tag: string;
+  attrs: Record<string, string>;
+  children: XmlChild[];
+}
+
+type XmlChild = XmlNode | string;
+
+/** fast-xml-parser の `preserveOrder: true` の出力の 1 項目（`{ タグ: 子の配列, ':@': 属性 }` か `{ '#text': 字 }`） */
+type OrderedEntry = Record<string, unknown>;
 
 const xmlParser = new XMLParser({
   ignoreAttributes: false,
   attributeNamePrefix: '@_',
   trimValues: true,
-  isArray: (name) => ARRAY_ELEMENTS.has(name),
+  preserveOrder: true,
   parseTagValue: false, // 数字タグも文字列のまま (例: <ArticleTitle>第一条</ArticleTitle>)
   parseAttributeValue: false,
 });
@@ -213,31 +202,31 @@ function unwrapSentenceFormulas(xml: string): string {
  * @throws XmlParseError ルート要素が <Law> でない、LawBody がない、等の場合
  */
 export function parseLawXml(xml: string): ParsedLaw {
-  let tree: Record<string, unknown>;
+  let roots: XmlChild[];
   try {
-    tree = xmlParser.parse(flattenInlineElements(xml)) as Record<string, unknown>;
+    roots = toXmlChildren(xmlParser.parse(flattenInlineElements(xml)) as unknown);
   } catch (err) {
     throw new XmlParseError(`fast-xml-parser に失敗: ${(err as Error).message}`);
   }
 
-  const law = tree.Law as Record<string, unknown> | undefined;
+  const law = firstChild(roots, 'Law');
   if (!law) throw new XmlParseError('ルート要素 <Law> が見つかりません');
 
-  const lawBody = law.LawBody as Record<string, unknown> | undefined;
+  const lawBody = firstChild(law.children, 'LawBody');
   if (!lawBody) throw new XmlParseError('<LawBody> が見つかりません');
 
-  const titleNode = lawBody.LawTitle as Record<string, unknown> | string | undefined;
-  const law_title = extractInlineText(titleNode).trim();
-  const law_title_kana = strOrNull(getAttr(titleNode, 'Kana'));
-  const abbrev = strOrNull(getAttr(titleNode, 'Abbrev'));
+  const titleNode = firstChild(lawBody.children, 'LawTitle');
+  const law_title = textOfNamed(lawBody, 'LawTitle').trim();
+  const law_title_kana = strOrNull(titleNode?.attrs.Kana);
+  const abbrev = strOrNull(titleNode?.attrs.Abbrev);
 
-  const law_num = extractInlineText(law.LawNum).trim();
+  const law_num = textOfNamed(law, 'LawNum').trim();
   if (!law_num) throw new XmlParseError('<LawNum> が空、または見つかりません');
 
   const articles: ParsedArticle[] = [];
 
   // 前文（SPEC-EGOV-CLI-BULK-DOWNLOAD-036）。段落の文を改行でつないで 1 行にする。字が無ければ作らない
-  const preambleBody = paragraphsText(asArray(lawBody.Preamble));
+  const preambleBody = paragraphsText(childrenNamed(lawBody, 'Preamble'));
   if (preambleBody) {
     articles.push({
       article_num: 'Preamble',
@@ -248,15 +237,16 @@ export function parseLawXml(xml: string): ParsedLaw {
   }
 
   // 本則
-  if (lawBody.MainProvision) {
+  const main = firstChild(lawBody.children, 'MainProvision');
+  if (main) {
     const before = articles.length;
-    walkArticles(lawBody.MainProvision, [], articles, '');
+    walkArticles(main, [], articles, '');
     // 条を持たず段落だけの本則（改暦ノ布告など）は、段落の文を改行でつないで 1 行にする
     // （SPEC-EGOV-CLI-BULK-DOWNLOAD-027）。条が 1 つでもあればこの行は作らない
-    const main = lawBody.MainProvision as Record<string, unknown>;
-    if (articles.length === before && Array.isArray(main.Paragraph) && main.Paragraph.length > 0) {
-      const mainBody = (main.Paragraph as unknown[])
-        .map((p) => extractInlineText(p).trim())
+    const mainParagraphs = childrenNamed(main, 'Paragraph');
+    if (articles.length === before && mainParagraphs.length > 0) {
+      const mainBody = mainParagraphs
+        .map((p) => textOf(p).trim())
         .filter(Boolean)
         .join('\n');
       if (mainBody) {
@@ -271,10 +261,10 @@ export function parseLawXml(xml: string): ParsedLaw {
   }
 
   // 附則 (複数ある場合あり)
-  const supplProvisions = asArray(lawBody.SupplProvision);
+  const supplProvisions = childrenNamed(lawBody, 'SupplProvision');
   for (let i = 0; i < supplProvisions.length; i++) {
-    const suppl = supplProvisions[i] as Record<string, unknown>;
-    const supplLabel = extractInlineText(suppl.SupplProvisionLabel).trim() || `附則${i + 1}`;
+    const suppl = supplProvisions[i];
+    const supplLabel = textOfNamed(suppl, 'SupplProvisionLabel').trim() || `附則${i + 1}`;
     const beforeArticles = articles.length;
     walkArticles(suppl, [supplLabel], articles, `Suppl${i + 1}_`);
     // 附則に条があるかは、この附則で walkArticles が足した行の数で決める。
@@ -282,9 +272,10 @@ export function parseLawXml(xml: string): ParsedLaw {
     const hasArticleInThisSuppl = articles.length > beforeArticles;
 
     // SupplProvision 直下の Paragraph も「附則本文」として article 1 件にまとめる
-    if (Array.isArray(suppl.Paragraph) && suppl.Paragraph.length > 0) {
-      const supplBody = (suppl.Paragraph as unknown[])
-        .map((p) => extractInlineText(p))
+    const supplParagraphs = childrenNamed(suppl, 'Paragraph');
+    if (supplParagraphs.length > 0) {
+      const supplBody = supplParagraphs
+        .map((p) => textOf(p))
         .filter(Boolean)
         .join('\n');
       if (supplBody) {
@@ -308,17 +299,18 @@ export function parseLawXml(xml: string): ParsedLaw {
   // 別表
   appendAppendices(lawBody, articles);
 
+  const enactStatements = childrenNamed(lawBody, 'EnactStatement');
   return {
-    law_type: getAttr(law, 'LawType') ?? '',
+    law_type: law.attrs.LawType ?? '',
     law_num,
     law_title,
     law_title_kana,
     abbrev,
-    era: strOrNull(getAttr(law, 'Era')),
-    year: strOrNull(getAttr(law, 'Year')),
-    promulgate_month: strOrNull(getAttr(law, 'PromulgateMonth')),
-    promulgate_day: strOrNull(getAttr(law, 'PromulgateDay')),
-    enact_statement: strOrNull(extractInlineText(lawBody.EnactStatement)),
+    era: strOrNull(law.attrs.Era),
+    year: strOrNull(law.attrs.Year),
+    promulgate_month: strOrNull(law.attrs.PromulgateMonth),
+    promulgate_day: strOrNull(law.attrs.PromulgateDay),
+    enact_statement: strOrNull(enactStatements.map(textOf).join('')),
     articles,
   };
 }
@@ -326,16 +318,15 @@ export function parseLawXml(xml: string): ParsedLaw {
 /**
  * Part / Chapter / Section / Subsection / Division を再帰的に降りて Article を articles に詰める。
  * MainProvision 直下に Article が直接ぶら下がっているケースも扱う (旧法に多い)。
+ *
+ * 行を切り出す順は 0.22.0 と同じ（編 → 章 → 節 → 款 → 目 の種類ごとに降り、その後にこの階層の直下の条）
  */
 function walkArticles(
-  node: unknown,
+  node: XmlNode,
   pathStack: string[],
   out: ParsedArticle[],
   numPrefix: string
 ): void {
-  if (!node || typeof node !== 'object') return;
-  const obj = node as Record<string, unknown>;
-
   // 階層タグ → タイトルタグの対応
   const HIERARCHY: Array<readonly [string, string]> = [
     ['Part', 'PartTitle'], // 編 (民法・会社法・刑法 など大規模法令)。v0.5.1 で対応
@@ -346,56 +337,69 @@ function walkArticles(
   ];
 
   for (const [tag, titleTag] of HIERARCHY) {
-    const children = obj[tag];
-    if (Array.isArray(children)) {
-      for (const child of children) {
-        const cobj = child as Record<string, unknown>;
-        const title = extractInlineText(cobj[titleTag]).trim();
-        const newStack = title ? [...pathStack, title] : pathStack;
-        walkArticles(cobj, newStack, out, numPrefix);
-      }
+    for (const child of childrenNamed(node, tag)) {
+      const title = textOfNamed(child, titleTag).trim();
+      const newStack = title ? [...pathStack, title] : pathStack;
+      walkArticles(child, newStack, out, numPrefix);
     }
   }
 
   // この階層の直下に Article がある場合
-  const articles = obj.Article;
-  if (Array.isArray(articles)) {
-    for (const a of articles) {
-      const aobj = a as Record<string, unknown>;
-      const num = (getAttr(aobj, 'Num') ?? '').trim();
-      if (!num) continue;
-      const caption = extractInlineText(aobj.ArticleCaption).trim();
-      const body = extractArticleBody(aobj);
-      out.push({
-        article_num: `${numPrefix}${num}`,
-        caption: caption || null,
-        chapter_path: pathStack.join(' '),
-        body_raw: body,
-      });
-    }
+  for (const a of childrenNamed(node, 'Article')) {
+    const num = (a.attrs.Num ?? '').trim();
+    if (!num) continue;
+    const caption = textOfNamed(a, 'ArticleCaption').trim();
+    const body = extractArticleBody(a);
+    out.push({
+      article_num: `${numPrefix}${num}`,
+      caption: caption || null,
+      chapter_path: pathStack.join(' '),
+      body_raw: body,
+    });
   }
 }
 
 /**
  * Article から body_raw を抽出。ArticleCaption / ArticleTitle は除外。
- * Paragraph 境界で改行を入れる。
+ * Paragraph 1 つを 1 行にし、行は XML の順に並べる（SPEC-EGOV-CLI-BULK-DOWNLOAD-040）。
+ * 項でない子（SupplNote など）は、同じ種類の要素が続く間を 1 行にまとめる（0.22.0 の行と同じ字にするため）。
+ * 条のすぐ下の字は、その位置の 1 行にする
  */
-function extractArticleBody(article: Record<string, unknown>): string {
+function extractArticleBody(article: XmlNode): string {
   const lines: string[] = [];
-  for (const [key, val] of Object.entries(article)) {
-    if (key.startsWith('@_')) continue;
-    if (key === 'ArticleCaption' || key === 'ArticleTitle') continue;
-    // Paragraph は配列、各 paragraph を 1 行として
-    if (key === 'Paragraph' && Array.isArray(val)) {
-      for (const p of val) {
-        const t = extractInlineText(p).trim();
-        if (t) lines.push(t);
-      }
+  let run: { tag: string; text: string } | null = null;
+  const flush = (): void => {
+    if (run) {
+      const text = run.text.trim();
+      if (text) lines.push(text);
+      run = null;
+    }
+  };
+  for (const child of article.children) {
+    if (typeof child === 'string') {
+      flush();
+      const text = child.trim();
+      if (text) lines.push(text);
       continue;
     }
-    const text = extractInlineText(val).trim();
-    if (text) lines.push(text);
+    if (child.tag === 'ArticleCaption' || child.tag === 'ArticleTitle') {
+      flush();
+      continue;
+    }
+    if (child.tag === 'Paragraph') {
+      flush();
+      const t = textOf(child).trim();
+      if (t) lines.push(t);
+      continue;
+    }
+    if (run && run.tag === child.tag) {
+      run.text += textOf(child);
+    } else {
+      flush();
+      run = { tag: child.tag, text: textOf(child) };
+    }
   }
+  flush();
   return lines.join('\n');
 }
 
@@ -403,12 +407,11 @@ function extractArticleBody(article: Record<string, unknown>): string {
  * 段落（`Paragraph`）を持つ要素の配列から、段落の文を改行でつないだ字を返す（前文用）。
  * 字の無い段落は飛ばす
  */
-function paragraphsText(nodes: unknown[]): string {
+function paragraphsText(nodes: XmlNode[]): string {
   const lines: string[] = [];
   for (const node of nodes) {
-    if (!node || typeof node !== 'object') continue;
-    for (const p of asArray((node as Record<string, unknown>).Paragraph)) {
-      const t = extractInlineText(p).trim();
+    for (const p of childrenNamed(node, 'Paragraph')) {
+      const t = textOf(p).trim();
       if (t) lines.push(t);
     }
   }
@@ -423,7 +426,7 @@ function paragraphsText(nodes: unknown[]): string {
  * 書式と付録（SPEC-EGOV-CLI-BULK-DOWNLOAD-038）は、題も本文も空なら行にしない（番号には数える）。
  * 別表・別記・別図・様式は、今までどおり空でも行にする（0.21.2 までの行を変えないため）
  */
-function appendAppendices(lawBody: Record<string, unknown>, out: ParsedArticle[]): void {
+function appendAppendices(lawBody: XmlNode, out: ParsedArticle[]): void {
   let idx = 0;
   const APPDX_TYPES: Array<readonly [string, string, boolean]> = [
     ['AppdxTable', 'AppdxTableTitle', false],
@@ -434,13 +437,11 @@ function appendAppendices(lawBody: Record<string, unknown>, out: ParsedArticle[]
     ['Appdx', 'ArithFormulaNum', true],
   ];
   for (const [tag, titleTag, skipEmpty] of APPDX_TYPES) {
-    const list = asArray(lawBody[tag]);
-    for (const node of list) {
+    for (const node of childrenNamed(lawBody, tag)) {
       idx++;
-      const obj = node as Record<string, unknown>;
-      const title = extractInlineText(obj[titleTag]).trim();
+      const title = textOfNamed(node, titleTag).trim();
       // タイトルだけ除いた body
-      const body = extractInlineTextExcept(obj, [titleTag]).trim();
+      const body = textOfExcept(node, titleTag).trim();
       if (skipEmpty && !title && !body) continue;
       out.push({
         article_num: `Appendix${idx}`,
@@ -457,11 +458,12 @@ function appendAppendices(lawBody: Record<string, unknown>, out: ParsedArticle[]
  * articles に追加する（SPEC-EGOV-CLI-BULK-DOWNLOAD-037）。
  *
  * article_num は `Suppl{附則の順番}_Appendix{附則の中での番号}`。番号は 別表 → 様式 → 付録 の順の通し番号。
- * fast-xml-parser がタグごとにまとめるため、XML で交互に並んでいても、この順で数える。
+ * `get_toc` の `suppl_provisions[].appendices[].index` と `get_law` の `appendix` が同じ番号を使うため
+ * （SPEC-EGOV-GET-TOC-032）、XML で交互に並んでいても、この順で数える。
  * 題も本文も空の要素は行にしない（番号には数える）。編章節の見出しは附則の見出し
  */
 function appendSupplAppendices(
-  suppl: Record<string, unknown>,
+  suppl: XmlNode,
   supplLabel: string,
   numPrefix: string,
   out: ParsedArticle[]
@@ -473,11 +475,10 @@ function appendSupplAppendices(
     ['SupplProvisionAppdx', 'ArithFormulaNum'],
   ];
   for (const [tag, titleTag] of SUPPL_APPDX_TYPES) {
-    for (const node of asArray(suppl[tag])) {
+    for (const node of childrenNamed(suppl, tag)) {
       idx++;
-      const obj = node as Record<string, unknown>;
-      const title = extractInlineText(obj[titleTag]).trim();
-      const body = extractInlineTextExcept(obj, [titleTag]).trim();
+      const title = textOfNamed(node, titleTag).trim();
+      const body = textOfExcept(node, titleTag).trim();
       if (!title && !body) continue;
       out.push({
         article_num: `${numPrefix}Appendix${idx}`,
@@ -490,8 +491,79 @@ function appendSupplAppendices(
 }
 
 /**
- * 任意のノードからすべてのテキスト内容を再帰的に取り出して連結する。
+ * fast-xml-parser の `preserveOrder: true` の出力を `XmlChild` の配列にする。
+ * 属性は `':@'` の下の `@_<名前>` から取る。`?xml` などの処理命令は要素として残る（使わない）
+ */
+function toXmlChildren(entries: unknown): XmlChild[] {
+  if (!Array.isArray(entries)) return [];
+  const out: XmlChild[] = [];
+  for (const entry of entries as OrderedEntry[]) {
+    if (entry == null || typeof entry !== 'object') continue;
+    if ('#text' in entry) {
+      const text = String(entry['#text']);
+      if (text) out.push(text);
+      continue;
+    }
+    const tag = Object.keys(entry).find((k) => k !== ':@');
+    if (!tag) continue;
+    const attrs: Record<string, string> = {};
+    const rawAttrs = entry[':@'];
+    if (rawAttrs && typeof rawAttrs === 'object') {
+      for (const [k, v] of Object.entries(rawAttrs as Record<string, unknown>)) {
+        if (k.startsWith('@_') && typeof v === 'string') attrs[k.slice(2)] = v;
+      }
+    }
+    out.push({ tag, attrs, children: toXmlChildren(entry[tag]) });
+  }
+  return out;
+}
+
+/** 子の中で、名前が tag の最初の要素 */
+function firstChild(children: XmlChild[], tag: string): XmlNode | undefined {
+  for (const c of children) {
+    if (typeof c !== 'string' && c.tag === tag) return c;
+  }
+  return undefined;
+}
+
+/** すぐ下の子のうち、名前が tag の要素（XML の順） */
+function childrenNamed(node: XmlNode, tag: string): XmlNode[] {
+  const out: XmlNode[] = [];
+  for (const c of node.children) {
+    if (typeof c !== 'string' && c.tag === tag) out.push(c);
+  }
+  return out;
+}
+
+/** 要素の中の字を、XML に書かれた順につなぐ（属性は含めない。SPEC-EGOV-CLI-BULK-DOWNLOAD-040） */
+function textOf(node: XmlChild): string {
+  if (typeof node === 'string') return node;
+  let text = '';
+  for (const c of node.children) text += textOf(c);
+  return text;
+}
+
+/** すぐ下の、名前が tag の要素の字をつなぐ（無ければ空文字） */
+function textOfNamed(node: XmlNode, tag: string): string {
+  return childrenNamed(node, tag).map(textOf).join('');
+}
+
+/** すぐ下の、名前が exclude の要素を除いて、字を XML の順につなぐ（別表の題を除く用） */
+function textOfExcept(node: XmlNode, exclude: string): string {
+  let text = '';
+  for (const c of node.children) {
+    if (typeof c !== 'string' && c.tag === exclude) continue;
+    text += textOf(c);
+  }
+  return text;
+}
+
+/**
+ * 並びを保たない読み方（オブジェクトの形）のノードから、すべての字を再帰的に取り出して連結する。
  * 属性 (`@_*`) は無視する。
+ *
+ * 取り込み（`parseLawXml`）は v0.22.1 から文書の並びを保った木を読むので、この関数を使わない
+ * （SPEC-EGOV-CLI-BULK-DOWNLOAD-040）。オブジェクトの形の値から字を取り出す汎用の関数として残している
  */
 export function extractInlineText(node: unknown): string {
   if (node == null) return '';
@@ -513,34 +585,9 @@ export function extractInlineText(node: unknown): string {
   return '';
 }
 
-/** extractInlineText から特定のキーを除外して取り出す */
-function extractInlineTextExcept(node: Record<string, unknown>, exclude: string[]): string {
-  let text = '';
-  const ex = new Set(exclude);
-  for (const [key, val] of Object.entries(node)) {
-    if (key.startsWith('@_')) continue;
-    if (ex.has(key)) continue;
-    text += extractInlineText(val);
-  }
-  return text;
-}
-
-/** 属性取得ヘルパ。`@_X` 形式 */
-function getAttr(node: unknown, attrName: string): string | undefined {
-  if (node == null || typeof node !== 'object') return undefined;
-  const v = (node as Record<string, unknown>)[`@_${attrName}`];
-  return typeof v === 'string' ? v : undefined;
-}
-
 /** undefined / 空文字 を null に正規化 */
 function strOrNull(v: string | undefined | null): string | null {
   if (v == null) return null;
   const trimmed = v.trim();
   return trimmed.length > 0 ? trimmed : null;
-}
-
-/** 単一値も配列にラップする */
-function asArray<T>(v: T | T[] | undefined): T[] {
-  if (v == null) return [];
-  return Array.isArray(v) ? v : [v];
 }

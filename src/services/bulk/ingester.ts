@@ -132,12 +132,14 @@ const CSV_PATTERN = /(?:^|\/)([^/]*\.csv)$/i;
  *      SPEC-EGOV-CLI-BULK-DOWNLOAD-034・035、#124)
  * - 4: v0.22.0 (前文・附則の別表・附則の様式・附則の付録・別記の書式・付録を取り込む。
  *      SPEC-EGOV-CLI-BULK-DOWNLOAD-036・037・038、#132)
+ * - 5: v0.22.1 (本文の字を XML に書かれた順に並べる。号・表・引用が交互に並ぶ箇所と、文の途中の引用。
+ *      SPEC-EGOV-CLI-BULK-DOWNLOAD-040、#134)
  *
  * v0.22.0 から、全件の取り込み（`fullSnapshot: true`）を終えると、この値を `schema_meta` の
  * `ingest_version` に記録します（SPEC-EGOV-CLI-BULK-DOWNLOAD-039・SPEC-EGOV-DB-SCHEMA-030）。
  * `search_fulltext` と `--status` は、記録が無いか古い DB に入れ直しを案内します（#133）
  */
-export const INGEST_VERSION = 4;
+export const INGEST_VERSION = 5;
 
 /** DB の取り込みの版と、この houki-egov-mcp の取り込みの版（SPEC-EGOV-SEARCH-FULLTEXT-045） */
 export interface IngestInfo {
