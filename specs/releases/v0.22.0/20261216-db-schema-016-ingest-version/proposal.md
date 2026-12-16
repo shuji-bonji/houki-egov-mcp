@@ -8,7 +8,7 @@ targets: [db_schema]
 # 変更: SPEC-EGOV-DB-SCHEMA-016 の例の `schema_meta` を、取り込みの版の行を含む 2 行にする（egov #133 の続き）
 
 - 対象: `specs/current/db_schema/spec.md` の SPEC-EGOV-DB-SCHEMA-016 の例
-- 状態: 草案（承認待ち）
+- 状態: 取り込み済み（v0.22.0）
 - 起こした日: 2026-12-17（JST）
 - 起こした役: Test Designer（実装 PR 1 本目の受入テストを直す中で見つけた食い違い。shuji の「進めてください」（2026-12-17 00:52 JST）を受けて起こした）
 - 対象 Issue: houki-egov-mcp #133
