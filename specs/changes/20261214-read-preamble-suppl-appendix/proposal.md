@@ -13,7 +13,7 @@ targets: [get_toc, get_law, get_law_range, common_errors]
 - 起こした日: 2026-12-14（JST）
 - 起こした役: Spec Steward
 - 対象 Issue: houki-egov-mcp #132（前文と附則の別表が全文検索の DB に入っておらず、`search_fulltext` で当たらない）の、条文を取るツールの部分
-- 前提: main（`d31ed1f`、v0.21.2）から切った。`specs/changes/` にほかの差分は無い
+- 前提: main（`d31ed1f`、v0.21.2）から切り、2026-12-16 JST に main（`508d6be`。#135 の `chore/sync-version` が入った後）の上へ載せ直した。`specs/changes/` にほかの差分は無い
 - 対になる差分: `20261214-ingest-preamble-appendix`（#132 の取り込みと検索、#133）。同じ版で出す。附則の別表の番号の数え方は、そちらの SPEC-EGOV-CLI-BULK-DOWNLOAD-037 と同じにする
 - 版: 0.22.0（minor）。DB には関わらない（この差分の 3 つのツールは e-Gov 法令 API から条文を取る）
 
