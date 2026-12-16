@@ -1,6 +1,6 @@
 ---
-approved:
-pr:
+approved: 2026-12-17
+pr: 143
 implementation: none
 targets: [db_schema]
 ---
