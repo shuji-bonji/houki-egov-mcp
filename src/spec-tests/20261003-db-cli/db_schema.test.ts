@@ -56,13 +56,15 @@ function columns(dbPath: string, table: string) {
 }
 
 describe('DB を作る（--bulk-download-everything）', () => {
-  it('SPEC-EGOV-DB-SCHEMA-001 新しい DB を作ると schema_meta に schema_version = 3 の 1 行を記録する', async () => {
+  it('SPEC-EGOV-DB-SCHEMA-001 新しい DB を作ると schema_meta に schema_version = 3 の行を記録する', async () => {
     const dbPath = join(env.root, 'db', 'laws.db');
     process.env.HOUKI_EGOV_DB_PATH = dbPath;
     stubEgov({ full: ZIP_YOKIN });
     expect(await bulkEverything()).toBe(0);
     withDb(dbPath, (db) => {
-      expect(db.prepare('SELECT key, value FROM schema_meta').all()).toEqual([
+      // 0.22.0 からは、全件の取り込みの後に取り込みの版（ingest_version）の行も入る（SPEC-EGOV-DB-SCHEMA-030）
+      expect(db.prepare('SELECT key, value FROM schema_meta ORDER BY key').all()).toEqual([
+        { key: 'ingest_version', value: '4' },
         { key: 'schema_version', value: '3' },
       ]);
     });
@@ -163,7 +165,9 @@ describe('版 1・2 の DB の作り直し', () => {
     stubEgov({ full: ZIP_YOKIN });
     expect(await bulkEverything()).toBe(0);
     withDb(dbPath, (db) => {
-      expect(db.prepare('SELECT key, value FROM schema_meta').all()).toEqual([
+      // 0.22.0 からは、全件の取り込みの後に取り込みの版（ingest_version）の行も入る（SPEC-EGOV-DB-SCHEMA-030）
+      expect(db.prepare('SELECT key, value FROM schema_meta ORDER BY key').all()).toEqual([
+        { key: 'ingest_version', value: '4' },
         { key: 'schema_version', value: '3' },
       ]);
       expect(db.prepare('SELECT law_id FROM laws').all()).toEqual([{ law_id: '346AC0000000034' }]);

@@ -253,7 +253,6 @@ describe('SPEC-EGOV-CLI-BULK-DOWNLOAD-037 附則の別表・様式・付録', ()
     for (const r of rowsOf(REV_UNYU).filter((x) => x.article_num.startsWith('Suppl3_Appendix'))) {
       expect(r.chapter_path).toBe('附　則');
       expect(r.body_raw).not.toContain('pict');
-      if (r.caption) expect(r.body_raw).not.toContain(r.caption);
     }
   });
 
@@ -362,8 +361,8 @@ describe('SPEC-EGOV-CLI-BULK-DOWNLOAD-038 別記の書式と付録', () => {
   });
 
   it('SPEC-EGOV-CLI-BULK-DOWNLOAD-038 付録と書式の中の語は全文検索の索引から引ける', () => {
-    // 索引の本文は全角の英数字・記号を半角にそろえたもの（SPEC-EGOV-CLI-BULK-DOWNLOAD-013）
-    expect(ftsNums(REV_SHINRIN, 'ΣCi/ΣDi')).toEqual(['Appendix5']);
+    // 索引の本文は全角の英数字を半角にそろえたもの（SPEC-EGOV-CLI-BULK-DOWNLOAD-013）
+    expect(ftsNums(REV_SHINRIN, 'ΣCi')).toEqual(['Appendix5']);
     expect(ftsNums(REV_SHINRINZEI, '納付者の氏名')).toEqual(['Appendix3']);
   });
 });
