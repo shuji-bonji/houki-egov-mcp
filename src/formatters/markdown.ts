@@ -13,10 +13,13 @@
 import { EGOV_API } from '../config.js';
 import type { LawNode } from '../services/egov-client.js';
 import {
+  appendixTitleTag,
   extractText,
   findChildByTag,
   findChildrenByTag,
   getArticleCaption,
+  type SupplAppendix,
+  type SupplAppendixInfo,
   type SupplProvisionToc,
   type TocNode,
 } from '../services/law-tree.js';
@@ -85,7 +88,126 @@ export function formatArticleMarkdown(opts: FormatArticleOptions): string {
  */
 export function formatArticleBody(article: LawNode): string {
   const paragraphs = findChildrenByTag(article, 'Paragraph');
-  return paragraphs.map(formatParagraph).join('\n\n');
+  return paragraphs.map((p) => formatParagraph(p)).join('\n\n');
+}
+
+/**
+ * 前文を Markdown にする（SPEC-EGOV-GET-LAW-044）。
+ *
+ * 段落を空行で区切って並べ、2 つ目以降の段落にも項番号の行を付けない。
+ */
+export function formatPreambleMarkdown(opts: {
+  lawTitle: string;
+  lawId: string;
+  preamble: LawNode;
+  retrievedAt: string;
+  at?: string;
+}): string {
+  const { lawTitle, lawId, preamble, retrievedAt, at } = opts;
+  const body = findChildrenByTag(preamble, 'Paragraph')
+    .map((p) => formatParagraph(p, false))
+    .filter(Boolean)
+    .join('\n\n');
+  const lines = [`# ${lawTitle} 前文`, '', body];
+  pushSource(lines, lawId, retrievedAt, at);
+  return lines.join('\n');
+}
+
+/** 図だけで字の無い様式の本文の代わりに置く 1 行（SPEC-EGOV-GET-LAW-045） */
+export const FIGURE_ONLY_APPENDIX_LINE =
+  '（この様式は図だけです。図は list_attachments で探せます）';
+
+/** 別表類の題と関係する条の表記をつないだ 1 行（`附則別表（附則第二条関係）`）。どちらも無ければ空文字 */
+export function formatAppendixTitle(a: SupplAppendixInfo): string {
+  return `${a.title ?? ''}${a.related_article ?? ''}`;
+}
+
+/**
+ * 附則の別表・様式・付録の本文を Markdown にする（SPEC-EGOV-GET-LAW-045・SPEC-EGOV-GET-LAW-RANGE-036）。
+ *
+ * 表は Markdown の表、表でない字は要素ごとに 1 行、図は字にしない。
+ * 字が 1 つも無いとき（図だけの様式）は、本文の代わりに `FIGURE_ONLY_APPENDIX_LINE` を置く。
+ */
+export function formatAppendixBody(appendix: LawNode): string {
+  const titleTag = appendixTitleTag(appendix.tag);
+  const lines: string[] = [];
+  for (const child of appendix.children ?? []) {
+    if (typeof child !== 'object' || child.tag === titleTag || child.tag === 'RelatedArticleNum') {
+      continue;
+    }
+    lines.push(...appendixContentLines(child));
+  }
+  const body = joinLines(lines);
+  return body || FIGURE_ONLY_APPENDIX_LINE;
+}
+
+/** 別表類の中身の要素を行の配列にする。入れ物の要素（StyleStruct・Style など）は中に降りる */
+function appendixContentLines(node: LawNode): string[] {
+  switch (node.tag) {
+    case 'Fig':
+      return [];
+    case 'TableStruct':
+      return formatTableStructLines(node);
+    case 'Paragraph':
+      return [formatParagraph(node), ''];
+    case 'Item':
+      return formatProvisionLines(node);
+    case 'Remarks':
+      return formatRemarksLines(node);
+  }
+  const children = node.children ?? [];
+  // 字を直に持つ要素（Sentence・題など）は 1 行にする
+  if (children.some((c) => typeof c === 'string')) {
+    const text = extractText(node).trim();
+    return text ? [text] : [];
+  }
+  return children.flatMap((c) => (typeof c === 'object' ? appendixContentLines(c) : []));
+}
+
+/**
+ * 附則の別表・様式・付録 1 つを Markdown にする（SPEC-EGOV-GET-LAW-045）。
+ *
+ * 1 行目は `# <法令名> 附則(<n>) 別表(<m>)`（様式と付録も 別表 と書く）、2 行目は附則の呼び名、
+ * 3 行目は題と関係する条の表記（どちらも無ければ置かない）。
+ */
+export function formatSupplAppendixMarkdown(opts: {
+  lawTitle: string;
+  lawId: string;
+  /** 附則の番号 */
+  supplIndex: number;
+  /** `formatSupplProvisionLabel()` の文 */
+  supplLabel: string;
+  appendix: SupplAppendix;
+  retrievedAt: string;
+  at?: string;
+}): string {
+  const { lawTitle, lawId, supplIndex, supplLabel, appendix, retrievedAt, at } = opts;
+  const lines = [`# ${lawTitle} 附則(${supplIndex}) 別表(${appendix.index})`, supplLabel];
+  const title = formatAppendixTitle(appendix);
+  if (title) lines.push(title);
+  lines.push('', formatAppendixBody(appendix.node));
+  pushSource(lines, lawId, retrievedAt, at);
+  return lines.join('\n');
+}
+
+/** 範囲取得で別表類 1 つを Markdown の節にする（`## 別表(<m>) <題><関係する条の表記>`。SPEC-EGOV-GET-LAW-RANGE-036） */
+export function formatRangeAppendixSection(appendix: SupplAppendix): string {
+  const title = formatAppendixTitle(appendix);
+  const lines = [`## 別表(${appendix.index})${title ? ` ${title}` : ''}`, ''];
+  lines.push(formatAppendixBody(appendix.node));
+  return joinLines(lines);
+}
+
+/** 末尾の出典の行（SPEC-EGOV-GET-LAW-021） */
+function pushSource(lines: string[], lawId: string, retrievedAt: string, at?: string): void {
+  lines.push(
+    '',
+    '---',
+    '出典：e-Gov法令検索（デジタル庁）',
+    `URL: ${EGOV_API.publicLawUrl(lawId)}`
+  );
+  if (at) lines.push(`時点: ${at}`);
+  lines.push(`取得日時: ${retrievedAt}`);
 }
 
 /** 項の子のうち、本文として出さないもの（項番号・項見出し） */
@@ -98,12 +220,12 @@ const PARAGRAPH_SKIP_TAGS = new Set(['ParagraphNum', 'ParagraphCaption']);
  * - 項の直下の表（所得税法 89 条 1 項の税率表など）は Markdown の表
  * - それ以外の子（`List` など）は文字列を連結して 1 行
  */
-function formatParagraph(paragraph: LawNode): string {
+function formatParagraph(paragraph: LawNode, withNum = true): string {
   const paragraphNum = paragraph.attr?.Num ?? '';
 
   const lines: string[] = [];
-  // 項番号は 1 のみのとき表示しない（条文単独の場合）
-  if (paragraphNum && paragraphNum !== '1') {
+  // 項番号は 1 のみのとき表示しない（条文単独の場合）。前文の段落には付けない（SPEC-EGOV-GET-LAW-044）
+  if (withNum && paragraphNum && paragraphNum !== '1') {
     lines.push(`**第${paragraphNum}項**`);
   }
 
@@ -303,12 +425,21 @@ export function formatTocMarkdown(opts: {
   toc: TocNode[];
   /** 附則の目次（#24）。空配列・省略のときは本則だけを書く */
   supplProvisions?: SupplProvisionToc[];
+  /** 前文がある法令なら true。目次の最初に `- 前文` の行を置く（SPEC-EGOV-GET-TOC-031・SPEC-EGOV-GET-LAW-046） */
+  hasPreamble?: boolean;
+  /** 附則の中の条まで返すとき（get_toc の suppl: "full"）。別表類の行も書く */
+  supplFull?: boolean;
   retrievedAt: string;
   at?: string;
 }): string {
   const { lawTitle, lawId, toc, retrievedAt, at } = opts;
   const suppl = opts.supplProvisions ?? [];
   const lines = [`# ${lawTitle} — 目次`, ''];
+  if (opts.hasPreamble) {
+    // ## 本則 の節があるときはその見出しの前、無いときは本則の箇条書きの前
+    lines.push('- 前文');
+    if (suppl.length > 0) lines.push('');
+  }
   if (suppl.length > 0) lines.push('## 本則', '');
   for (const node of toc) {
     appendTocLines(lines, node, 0);
@@ -320,6 +451,13 @@ export function formatTocMarkdown(opts: {
       lines.push(`- ${formatSupplProvisionHeading(s)}`);
       for (const c of s.children) {
         appendTocLines(lines, c, 1);
+      }
+      // 中の条を返すとき（suppl: "full"）だけ、条の行の後に別表類の行を書く（SPEC-EGOV-GET-TOC-032）
+      if (opts.supplFull) {
+        for (const a of s.appendices ?? []) {
+          const title = formatAppendixTitle(a);
+          lines.push(`  - 別表(${a.index})${title ? ` ${title}` : ''}`);
+        }
       }
     }
   }
@@ -354,8 +492,11 @@ export function formatSupplProvisionLabel(s: SupplProvisionToc): string {
  */
 export function formatSupplProvisionHeading(s: SupplProvisionToc): string {
   const size = s.paragraph_only ? '項のみ' : `条 ${s.article_count} 件`;
+  // 別表類を数えていない呼び出し（appendices の無い SupplProvisionToc）では何も足さない
+  const appendixCount = s.appendices?.length ?? 0;
+  const appendices = appendixCount > 0 ? `・別表など ${appendixCount} 件` : '';
   const title = s.amend_law_title ? ` ／ 改正法: ${s.amend_law_title}` : '';
-  return `${formatSupplProvisionLabel(s)} — ${size}${title}`;
+  return `${formatSupplProvisionLabel(s)} — ${size}${appendices}${title}`;
 }
 
 function appendTocLines(lines: string[], node: TocNode, depth: number): void {

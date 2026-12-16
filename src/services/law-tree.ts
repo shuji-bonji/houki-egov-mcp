@@ -316,6 +316,78 @@ export interface SupplProvisionToc {
   paragraph_only: boolean;
   /** 附則の中の目次。見出しだけを返すときは空配列 */
   children: TocNode[];
+  /**
+   * この附則が持つ別表・様式・付録の一覧（番号順）。無ければ空配列（SPEC-EGOV-GET-TOC-032）。
+   * `article_count`・`paragraph_only`・`children` には数えない
+   */
+  appendices: SupplAppendixInfo[];
+}
+
+/** 附則の別表・様式・付録の要素名（番号を振る順） */
+export const SUPPL_APPENDIX_TAGS = [
+  'SupplProvisionAppdxTable',
+  'SupplProvisionAppdxStyle',
+  'SupplProvisionAppdx',
+] as const;
+
+/** 附則の別表・様式・付録の要素名 */
+export type SupplAppendixTag = (typeof SUPPL_APPENDIX_TAGS)[number];
+
+/** 附則の別表・様式・付録 1 つの見出し（SPEC-EGOV-GET-TOC-032） */
+export interface SupplAppendixInfo {
+  /**
+   * 附則の中での番号（1 始まり）。別表を出現順に数え、続けて様式を、続けて付録を数える。
+   * 取り込みの `Suppl<n>_Appendix<m>`（`search_fulltext` の `附則(<n>) 別表(<m>)`）の `<m>` と同じ
+   */
+  index: number;
+  tag: SupplAppendixTag;
+  /** 題（`附則別表`、`附則第一号様式`、`附則付録`）。無ければ null */
+  title: string | null;
+  /** 関係する条の表記（`（附則第二条関係）`）。無ければ null */
+  related_article: string | null;
+}
+
+/** 附則の別表・様式・付録 1 つ（見出しとノード） */
+export interface SupplAppendix extends SupplAppendixInfo {
+  node: LawNode;
+}
+
+/**
+ * 附則 1 本の直下にある別表・様式・付録を、番号順（別表 → 様式 → 付録、それぞれ出現順）に取り出す。
+ *
+ * e-Gov の木は文書の並びで届く（様式と別表が交互に並ぶ附則がある）ので、取り込み
+ * （SPEC-EGOV-CLI-BULK-DOWNLOAD-037）と同じ番号にするため、要素名ごとに並べ直す。
+ */
+export function extractSupplAppendices(supplProvision: LawNode): SupplAppendix[] {
+  const out: SupplAppendix[] = [];
+  for (const tag of SUPPL_APPENDIX_TAGS) {
+    const titleTag = APPENDIX_TAGS[tag];
+    for (const node of findChildrenByTag(supplProvision, tag)) {
+      const titleNode = findChildByTag(node, titleTag);
+      const relatedNode = findChildByTag(node, 'RelatedArticleNum');
+      const title = titleNode ? extractText(titleNode).trim() : '';
+      const related = relatedNode ? extractText(relatedNode).trim() : '';
+      out.push({
+        index: out.length + 1,
+        tag,
+        title: title || null,
+        related_article: related || null,
+        node,
+      });
+    }
+  }
+  return out;
+}
+
+/** 別表類の題のノードの要素名（`SupplProvisionAppdx` の題は `ArithFormulaNum`） */
+export function appendixTitleTag(tag: string): string | undefined {
+  return APPENDIX_TAGS[tag];
+}
+
+/** 前文（`LawBody` の直下の `Preamble`）。無ければ null（SPEC-EGOV-GET-TOC-031・SPEC-EGOV-GET-LAW-044） */
+export function findPreamble(root: LawNode): LawNode | null {
+  const body = root.tag === 'LawBody' ? root : findChildByTag(root, 'LawBody');
+  return body ? findChildByTag(body, 'Preamble') : null;
 }
 
 /**
@@ -343,6 +415,7 @@ export function extractSupplProvisions(root: LawNode): SupplProvisionToc[] {
       article_count: articleCount,
       paragraph_only: articleCount === 0 && findChildByTag(sp, 'Paragraph') !== null,
       children,
+      appendices: extractSupplAppendices(sp).map(({ node: _node, ...info }) => info),
     };
   });
 }

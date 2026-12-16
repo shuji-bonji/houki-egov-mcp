@@ -21,8 +21,11 @@ import {
 import {
   formatArticleBody,
   formatArticleMarkdown,
+  formatPreambleMarkdown,
+  formatRangeAppendixSection,
   formatRangeArticleSection,
   formatRangeMarkdown,
+  formatSupplAppendixMarkdown,
   formatSupplProvisionLabel,
   formatTocMarkdown,
 } from '../formatters/markdown.js';
@@ -57,6 +60,7 @@ import {
 import {
   collectArticlesInRange,
   countTocNodes,
+  extractSupplAppendices,
   extractSupplProvisions,
   extractText,
   extractToc,
@@ -67,6 +71,7 @@ import {
   findMainProvision,
   findParagraph,
   findParagraphForItem,
+  findPreamble,
   findRangeByPath,
   findRanges,
   findSupplProvisionByIndex,
@@ -78,6 +83,8 @@ import {
   RANGE_TAGS,
   type RangeMatch,
   type RangeTag,
+  type SupplAppendix,
+  type SupplAppendixInfo,
   type SupplProvisionToc,
   type TocNode,
 } from './law-tree.js';
@@ -655,6 +662,8 @@ export async function getLawArticle(opts: {
   format?: 'markdown' | 'json' | 'toc';
   /** 附則の番号（get_toc の suppl_provisions[].index と同じ）。渡すと article をその附則の中で探す */
   suppl_index?: number;
+  /** 附則の別表・様式・付録の番号（get_toc の suppl_provisions[].appendices[].index と同じ）。suppl_index と一緒に渡す */
+  appendix?: number;
   at?: string;
 }): Promise<
   LawServiceResult<
@@ -666,8 +675,16 @@ export async function getLawArticle(opts: {
   const scopeError = checkAbbreviationScope(opts.law_name);
   if (scopeError) return scopeError;
 
+  // 前文（SPEC-EGOV-GET-LAW-044）。前後の空白を除いて「前文」のときだけで、ほかの書き方は条番号として読む
+  const wantsPreamble = opts.article !== undefined && opts.article.trim() === '前文';
+  const wantsAppendix = opts.appendix !== undefined && opts.format !== 'toc';
+  if (opts.format !== 'toc') {
+    const argError = checkPreambleAppendixArgs(opts, wantsPreamble);
+    if (argError) return argError;
+  }
+
   // 附則 1 本をまとめて取るのは get_law_range（SPEC-EGOV-GET-LAW-043）。format: toc は suppl_index を使わない
-  if (opts.suppl_index !== undefined && !opts.article && opts.format !== 'toc') {
+  if (opts.suppl_index !== undefined && !opts.article && !wantsAppendix && opts.format !== 'toc') {
     return makeError('INVALID_ARGUMENT', 'suppl_index を渡すときは article も渡してください', {
       hint: '附則 1 本の条をまとめて取るときは get_law_range の suppl_index を使ってください',
       next_actions: [
@@ -701,7 +718,7 @@ export async function getLawArticle(opts: {
   const retrievedAt = new Date().toISOString();
 
   // toc モード: 目次のみ
-  if (opts.format === 'toc' || (!opts.article && opts.format !== 'json')) {
+  if (opts.format === 'toc' || (!opts.article && !wantsAppendix && opts.format !== 'json')) {
     const toc = extractToc(lawData.law_full_text);
     // 附則は見出しだけ（#24）。中の条まで要るときは get_toc の suppl: "full" を使う
     const supplProvisions = extractSupplProvisions(lawData.law_full_text).map((sp) => ({
@@ -713,6 +730,8 @@ export async function getLawArticle(opts: {
       lawId: resolved.law_id,
       toc,
       supplProvisions,
+      // 前文がある法令は目次の最初に - 前文 の行を置く（SPEC-EGOV-GET-LAW-046）
+      hasPreamble: findPreamble(lawData.law_full_text) !== null,
       retrievedAt,
       at: opts.at,
     });
@@ -729,6 +748,82 @@ export async function getLawArticle(opts: {
         at: opts.at ?? null,
       },
     };
+  }
+
+  const meta: ArticleMeta = {
+    law_id: resolved.law_id,
+    title: resolved.title,
+    law_num: resolved.law_num,
+    retrieved_at: retrievedAt,
+    url: EGOV_API.publicLawUrl(resolved.law_id),
+    // undefined は JSON に出ないので、渡さないときは null を置く（SPEC-EGOV-GET-LAW-020）
+    at: opts.at ?? null,
+  };
+
+  // 前文（SPEC-EGOV-GET-LAW-044）
+  if (wantsPreamble) {
+    const preamble = findPreamble(lawData.law_full_text);
+    if (!preamble) {
+      return makeError('ARTICLE_NOT_FOUND', '条文が見つかりません: 前文', {
+        hint: 'この法令に前文はありません',
+        next_actions: [NEXT_ACTIONS.getToc(opts.law_name)],
+      });
+    }
+    if (opts.format === 'json') {
+      return {
+        format: 'json',
+        data: {
+          article_num: 'Preamble',
+          paragraph_num: null,
+          item_num: null,
+          suppl_index: null,
+          appendix: null,
+          node: preamble,
+        },
+        meta,
+      };
+    }
+    const markdown = formatPreambleMarkdown({
+      lawTitle: resolved.title,
+      lawId: resolved.law_id,
+      preamble,
+      retrievedAt,
+      at: opts.at,
+    });
+    return { format: 'markdown', markdown, meta };
+  }
+
+  // 附則の別表・様式・付録（SPEC-EGOV-GET-LAW-045）。引数の組み合わせは法令を取る前に確かめてある
+  if (wantsAppendix && opts.suppl_index !== undefined && opts.appendix !== undefined) {
+    const located = locateSupplAppendix(lawData.law_full_text, opts.suppl_index, opts.appendix, {
+      law_name: opts.law_name,
+    });
+    if (isError(located)) return located;
+    const { appendix, suppl } = located;
+    if (opts.format === 'json') {
+      return {
+        format: 'json',
+        data: {
+          article_num: null,
+          paragraph_num: null,
+          item_num: null,
+          suppl_index: suppl.index,
+          appendix: appendix.index,
+          node: appendix.node,
+        },
+        meta,
+      };
+    }
+    const markdown = formatSupplAppendixMarkdown({
+      lawTitle: resolved.title,
+      lawId: resolved.law_id,
+      supplIndex: suppl.index,
+      supplLabel: formatSupplProvisionLabel(suppl),
+      appendix,
+      retrievedAt,
+      at: opts.at,
+    });
+    return { format: 'markdown', markdown, meta };
   }
 
   // article 指定なし & json モード: メタ情報のみ
@@ -837,16 +932,6 @@ export async function getLawArticle(opts: {
     }
   }
 
-  const meta: ArticleMeta = {
-    law_id: resolved.law_id,
-    title: resolved.title,
-    law_num: resolved.law_num,
-    retrieved_at: retrievedAt,
-    url: EGOV_API.publicLawUrl(resolved.law_id),
-    // undefined は JSON に出ないので、渡さないときは null を置く（SPEC-EGOV-GET-LAW-020）
-    at: opts.at ?? null,
-  };
-
   if (opts.format === 'json') {
     return {
       format: 'json',
@@ -857,6 +942,8 @@ export async function getLawArticle(opts: {
         item_num: opts.item ?? null,
         // 附則の条なら附則の番号、本則の条なら null。キーは常に置く（SPEC-EGOV-GET-LAW-043）
         suppl_index: suppl ? suppl.index : null,
+        // 附則の別表を指したときだけ番号が入る。キーは常に置く（SPEC-EGOV-GET-LAW-045）
+        appendix: null,
         node: item ?? paragraph ?? article,
       },
       meta,
@@ -883,6 +970,100 @@ export async function getLawArticle(opts: {
 function findArticleInMain(root: LawNode, articleNum: string): LawNode | null {
   const main = findMainProvision(root);
   return main ? findArticle(main, articleNum) : findMainArticle(root, articleNum);
+}
+
+/**
+ * 前文と附則の別表の引数の組み合わせを、法令を取る前に確かめる（SPEC-EGOV-GET-LAW-044・045）。
+ * `format: "toc"` のときは呼ばない（目次は前文・appendix を使わない。SPEC-EGOV-GET-LAW-033）
+ */
+function checkPreambleAppendixArgs(
+  opts: {
+    paragraph?: number;
+    item?: number | string;
+    suppl_index?: number;
+    appendix?: number;
+    article?: string;
+  },
+  wantsPreamble: boolean
+): LawServiceError | null {
+  if (wantsPreamble) {
+    const extra = [opts.paragraph, opts.item, opts.suppl_index, opts.appendix].some(
+      (v) => v !== undefined
+    );
+    if (extra) {
+      return makeError(
+        'INVALID_ARGUMENT',
+        '前文には paragraph・item・suppl_index・appendix を付けられません',
+        { hint: '前文は全体を返します。article: "前文" だけを渡してください' }
+      );
+    }
+    return null;
+  }
+  if (opts.appendix === undefined) return null;
+  if (opts.suppl_index === undefined) {
+    return makeError('INVALID_ARGUMENT', 'appendix を渡すときは suppl_index も渡してください', {
+      hint: 'appendix で取れるのは附則の別表・様式・付録です。本則の別表はこのツールでは取れません',
+    });
+  }
+  if (opts.article !== undefined || opts.paragraph !== undefined || opts.item !== undefined) {
+    return makeError(
+      'INVALID_ARGUMENT',
+      'appendix を渡すときは article・paragraph・item を渡せません',
+      {
+        hint: '附則の別表・様式・付録は suppl_index と appendix だけで指します',
+      }
+    );
+  }
+  return null;
+}
+
+/** 附則の番号が無いときの RANGE_NOT_FOUND（SPEC-EGOV-GET-LAW-043・SPEC-EGOV-GET-LAW-RANGE-012） */
+function supplNotFound(index: number, all: SupplProvisionToc[], lawName: string): LawServiceError {
+  return makeError('RANGE_NOT_FOUND', `附則(${index}) が見つかりません`, {
+    hint:
+      all.length > 0
+        ? `この法令の附則は ${all.length} 本です（suppl_index は 1〜${all.length}）`
+        : 'この法令に附則はありません',
+    next_actions: [NEXT_ACTIONS.getToc(lawName)],
+  });
+}
+
+/**
+ * 附則の番号と別表類の番号から、その附則の別表・様式・付録を探す（SPEC-EGOV-GET-LAW-045）。
+ * 附則が無ければ RANGE_NOT_FOUND、別表類が無ければ ARTICLE_NOT_FOUND（get_law_range を案内）
+ */
+function locateSupplAppendix(
+  root: LawNode,
+  index: number,
+  appendixIndex: number,
+  ctx: { law_name: string }
+): LawServiceResult<{ appendix: SupplAppendix; suppl: SupplProvisionToc }> {
+  const node = findSupplProvisionByIndex(root, index);
+  const all = extractSupplProvisions(root);
+  if (!node) return supplNotFound(index, all, ctx.law_name);
+  const appendices = extractSupplAppendices(node);
+  const appendix = appendices[appendixIndex - 1];
+  if (!appendix) {
+    const n = appendices.length;
+    return makeError(
+      'ARTICLE_NOT_FOUND',
+      `条文が見つかりません: 附則(${index}) 別表(${appendixIndex})`,
+      {
+        hint:
+          n > 0
+            ? `附則(${index}) の別表・様式・付録は ${n} 件です（appendix は 1〜${n}）`
+            : `附則(${index}) に別表・様式・付録はありません`,
+        next_actions: [
+          {
+            action: 'get_law_range',
+            reason: '附則 1 本の本文を、別表・様式・付録と一緒に取れます',
+            example: { law_name: ctx.law_name, suppl_index: index },
+          },
+        ],
+      }
+    );
+  }
+  return { appendix, suppl: all[index - 1] };
 }
 
 /** 本則に無い条番号で案内する附則の件数の上限（SPEC-EGOV-GET-LAW-042 ほか） */
@@ -912,15 +1093,7 @@ function locateSupplArticle(
 ): LawServiceResult<{ article: LawNode; suppl: SupplProvisionToc }> {
   const node = findSupplProvisionByIndex(root, index);
   const all = extractSupplProvisions(root);
-  if (!node) {
-    return makeError('RANGE_NOT_FOUND', `附則(${index}) が見つかりません`, {
-      hint:
-        all.length > 0
-          ? `この法令の附則は ${all.length} 本です（suppl_index は 1〜${all.length}）`
-          : 'この法令に附則はありません',
-      next_actions: [NEXT_ACTIONS.getToc(ctx.law_name)],
-    });
-  }
+  if (!node) return supplNotFound(index, all, ctx.law_name);
   const summary = all[index - 1];
   const article = findArticle(node, articleNum);
   if (!article) {
@@ -1000,6 +1173,8 @@ export async function getLawToc(opts: {
     markdown: string;
     /** 本則の目次。附則は含まない */
     toc: TocNode[];
+    /** 前文があれば段落の数、無ければ null（SPEC-EGOV-GET-TOC-031）。前文は toc に入れない */
+    preamble: { paragraph_count: number } | null;
     /** 附則の目次。改正法ごとに 1 件。mode: 'none' では空配列 */
     suppl_provisions: SupplProvisionToc[];
     suppl: SupplTocSummary;
@@ -1060,17 +1235,23 @@ export async function getLawToc(opts: {
     if (titled.note) suppl.note = suppl.note ? `${suppl.note}。${titled.note}` : titled.note;
   }
 
+  const preambleNode = findPreamble(lawData.law_full_text);
   const markdown = formatTocMarkdown({
     lawTitle: resolved.title,
     lawId: resolved.law_id,
     toc,
     supplProvisions,
+    hasPreamble: preambleNode !== null,
+    supplFull: mode === 'full',
     retrievedAt,
     at: opts.at,
   });
   return {
     markdown,
     toc,
+    preamble: preambleNode
+      ? { paragraph_count: findChildrenByTag(preambleNode, 'Paragraph').length }
+      : null,
     suppl_provisions: supplProvisions,
     suppl,
     meta: {
@@ -1184,13 +1365,16 @@ export interface ArticleMeta {
 
 /** JSON 出力時の構造化データ */
 export interface ArticleJson {
-  article_num: string;
+  /** e-Gov 形式の条番号。前文は `Preamble`、附則の別表類は null（SPEC-EGOV-GET-LAW-044・045） */
+  article_num: string | null;
   /** 渡した項番号。渡さないときは null、item だけで項を補ったときは 1 */
   paragraph_num: number | null;
   /** 指定された号番号（引数の値のまま。v0.6.0 から "8の2" のような文字列もありうる）。渡さないときは null */
   item_num: number | string | null;
   /** 附則の条なら附則の番号、本則の条なら null（SPEC-EGOV-GET-LAW-043） */
   suppl_index: number | null;
+  /** 附則の別表・様式・付録の番号。それ以外は null（SPEC-EGOV-GET-LAW-045） */
+  appendix: number | null;
   node: LawNode;
 }
 
@@ -2435,9 +2619,17 @@ export interface LawRangeInfo {
   next_from_article?: string;
   /** 何をどこまで返したかの 1 行 */
   note: string;
-  /** 続きの取り方（打ち切ったときだけ） */
+  /** 続きの取り方（打ち切ったときと、附則の別表類を入れ切れなかったときだけ） */
   next_actions?: NextAction[];
+  /**
+   * 附則の別表・様式・付録の一覧（番号順）と、本文を markdown に入れたかどうか。
+   * 本則の範囲と、別表類の無い附則では空配列（SPEC-EGOV-GET-LAW-RANGE-036・037）
+   */
+  appendices: Array<SupplAppendixInfo & { returned: boolean }>;
 }
+
+/** 入れなかった附則の別表類を get_law で案内する件数の上限（SPEC-EGOV-GET-LAW-RANGE-037） */
+const MAX_APPENDIX_SUGGESTIONS = 5;
 
 /** 返した条の一覧（本文は markdown 側） */
 export interface LawRangeArticle {
@@ -2621,6 +2813,23 @@ export async function getLawRange(opts: {
     }
   }
 
+  // 附則の範囲では、条（または項）の後に別表・様式・付録を番号順に入れる（SPEC-EGOV-GET-LAW-RANGE-036）。
+  // 条を上限で打ち切ったときは入れない。入れるときも、上限を超える別表類の手前で止め、途中では切らない。
+  // 返す本文が 1 文字も無い附則では、1 件目だけは上限を超えても入れる（SPEC-EGOV-GET-LAW-RANGE-037）
+  const appendices: SupplAppendix[] =
+    rangeIdent.tag === 'SupplProvision' ? extractSupplAppendices(rangeNode) : [];
+  const appendixReturned = appendices.map(() => false);
+  if (!truncated) {
+    for (let i = 0; i < appendices.length; i++) {
+      const section = formatRangeAppendixSection(appendices[i]);
+      const sep = sections.length > 0 ? 2 : 0;
+      if (sections.length > 0 && bodyChars + sep + section.length > maxChars) break;
+      sections.push(section);
+      bodyChars += sep + section.length;
+      appendixReturned[i] = true;
+    }
+  }
+
   const range: LawRangeInfo = {
     ...rangeIdent,
     article_count: allArticles.length,
@@ -2630,6 +2839,10 @@ export async function getLawRange(opts: {
     body_chars: bodyChars,
     max_chars: maxChars,
     note: '',
+    appendices: appendices.map(({ node: _node, ...info }, i) => ({
+      ...info,
+      returned: appendixReturned[i],
+    })),
   };
   if (returned.length > 0) {
     range.first_article = formatArticleLabel(returned[0].attr?.Num ?? '');
@@ -2652,6 +2865,25 @@ export async function getLawRange(opts: {
           ...(opts.at !== undefined ? { at: opts.at } : {}),
         },
       },
+    ];
+  }
+  // 入れなかった別表類は get_law の suppl_index と appendix で 1 つずつ取れる（SPEC-EGOV-GET-LAW-RANGE-037）。
+  // 条の続きの案内があるときは、その後ろに並べる
+  const notReturned = range.appendices.filter((a) => !a.returned);
+  if (notReturned.length > 0 && range.suppl_index !== undefined) {
+    const supplIndex = range.suppl_index;
+    range.next_actions = [
+      ...(range.next_actions ?? []),
+      ...notReturned.slice(0, MAX_APPENDIX_SUGGESTIONS).map((a) => ({
+        action: 'get_law',
+        reason: `附則(${supplIndex}) の別表(${a.index})${a.title ? `（${a.title}）` : ''}を取れます`,
+        example: {
+          law_name: opts.law_name,
+          suppl_index: supplIndex,
+          appendix: a.index,
+          ...(opts.at !== undefined ? { at: opts.at } : {}),
+        },
+      })),
     ];
   }
   range.note = rangeNote(range, paragraphOnly);
@@ -2701,17 +2933,9 @@ function locateRange(
   if (opts.suppl_index !== undefined) {
     const index = opts.suppl_index;
     const node = findSupplProvisionByIndex(root, index);
-    if (!node) {
-      const all = extractSupplProvisions(root);
-      return makeError('RANGE_NOT_FOUND', `附則(${index}) が見つかりません`, {
-        hint:
-          all.length > 0
-            ? `この法令の附則は ${all.length} 本です（suppl_index は 1〜${all.length}）`
-            : 'この法令に附則はありません',
-        next_actions: [NEXT_ACTIONS.getToc(opts.law_name)],
-      });
-    }
-    const summary = extractSupplProvisions(root)[index - 1];
+    const all = extractSupplProvisions(root);
+    if (!node) return supplNotFound(index, all, opts.law_name);
+    const summary = all[index - 1];
     return {
       node,
       info: {
@@ -2766,8 +2990,17 @@ function locateRange(
 
 /** 何をどこまで返したかの 1 行 */
 function rangeNote(range: LawRangeInfo, paragraphOnly: boolean): string {
+  const chars = range.body_chars.toLocaleString('en-US');
+  const appendixParts = appendixNoteParts(range);
   if (paragraphOnly) {
-    return `この範囲は条を持たず項だけで書かれているため、範囲の本文をそのまま返しました（${range.body_chars.toLocaleString('en-US')} 文字）`;
+    if (appendixParts.length === 0) {
+      return `この範囲は条を持たず項だけで書かれているため、範囲の本文をそのまま返しました（${chars} 文字）`;
+    }
+    return `${[
+      'この範囲は条を持たず項だけで書かれているため、範囲の本文をそのまま返しました',
+      ...appendixParts,
+      `本文 ${chars} 文字（上限 ${range.max_chars.toLocaleString('en-US')} 文字）`,
+    ].join('。')}。`;
   }
   const parts: string[] = [];
   const span =
@@ -2782,6 +3015,8 @@ function rangeNote(range: LawRangeInfo, paragraphOnly: boolean): string {
   if (range.skipped_count > 0) {
     parts.push(`先頭の ${range.skipped_count} 件は from_article より前のため返していません`);
   }
+  // 別表類の文は、本文の文字数の文の前に置く（SPEC-EGOV-GET-LAW-RANGE-036）
+  parts.push(...appendixParts);
   parts.push(
     `本文 ${range.body_chars.toLocaleString('en-US')} 文字（上限 ${range.max_chars.toLocaleString('en-US')} 文字）`
   );
@@ -2791,4 +3026,18 @@ function rangeNote(range: LawRangeInfo, paragraphOnly: boolean): string {
     );
   }
   return `${parts.join('。')}。`;
+}
+
+/** 附則の別表類を何件返したかの文と、入れなかったときの案内（SPEC-EGOV-GET-LAW-RANGE-036・037） */
+function appendixNoteParts(range: LawRangeInfo): string[] {
+  const total = range.appendices.length;
+  if (total === 0) return [];
+  const returned = range.appendices.filter((a) => a.returned).length;
+  const parts = [`附則の別表など ${total} 件のうち ${returned} 件を返しました`];
+  if (returned < total) {
+    parts.push(
+      '入り切らなかった別表は、get_law に suppl_index と appendix を付けて 1 つずつ取れます'
+    );
+  }
+  return parts;
 }

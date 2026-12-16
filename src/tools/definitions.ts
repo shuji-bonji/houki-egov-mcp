@@ -67,7 +67,7 @@ export const searchLawTool = {
 export const getLawTool = {
   name: 'get_law',
   description:
-    '日本の法令から条文を取得します。略称（消法・所法・労基法 等）に対応し、条・項・号の単位で指定できます。法令名は題名の完全一致だけを使い、一致しなければ候補を付けた LAW_NOT_FOUND を返します。article の条は本則の中から探し、附則の条は suppl_index で附則を指して取ります。章・節をまとめて取るときは get_law_range を使います。',
+    '日本の法令から条文を取得します。略称（消法・所法・労基法 等）に対応し、条・項・号の単位で指定できます。法令名は題名の完全一致だけを使い、一致しなければ候補を付けた LAW_NOT_FOUND を返します。article の条は本則の中から探し、附則の条は suppl_index で附則を指して取ります。article: "前文" で前文を、suppl_index と appendix で附則の別表・様式・付録を 1 つ取れます（本則の別表は取れません）。章・節をまとめて取るときは get_law_range を使います。',
   inputSchema: {
     type: 'object',
     properties: {
@@ -79,7 +79,7 @@ export const getLawTool = {
       article: {
         type: 'string',
         description:
-          '条番号。例: "30", "30の2", "第30条の2"。漢数字（"第三十条", "三十の二"）と全角数字も可（v0.7.0）。本則の条を探します。附則の条は suppl_index で附則を指してください。format="toc" の場合は省略可',
+          '条番号。例: "30", "30の2", "第30条の2"。漢数字（"第三十条", "三十の二"）と全角数字も可（v0.7.0）。本則の条を探します。附則の条は suppl_index で附則を指してください。"前文" を渡すと前文を返します（search_fulltext の article_num: "前文" をそのまま渡せます）。format="toc" の場合は省略可',
       },
       paragraph: {
         type: 'integer',
@@ -104,6 +104,12 @@ export const getLawTool = {
         description:
           '附則の番号（1 以上の整数）。get_toc の suppl_provisions[].index、get_law_range の suppl_index と同じ番号です。渡すと article をその附則の中で探します。省くと本則の中だけを探します',
       },
+      appendix: {
+        type: 'integer',
+        minimum: 1,
+        description:
+          '附則の別表・様式・付録の番号（1 以上の整数）。suppl_index と一緒に渡し、article・paragraph・item とは一緒に渡せません。get_toc の suppl_provisions[].appendices[].index と同じ番号で、search_fulltext の「附則(3) 別表(2)」なら suppl_index: 3、appendix: 2 です。本則の別表は取れません',
+      },
       at: {
         type: 'string',
         pattern: AT_PATTERN,
@@ -119,7 +125,7 @@ export const getLawTool = {
 export const getTocTool = {
   name: 'get_toc',
   description:
-    '法令の目次（編・章・節・条の構造）のみを取得する。トークン節約用。本則は `toc`、附則は改正法ごとに `suppl_provisions` へ分けて返す（現行の規定と、改正法ごとの施行日・経過措置を混ぜないため）。既定では附則は見出しと条数だけを返し、`suppl: "full"` で附則の中の条まで返す。depth で階層を浅く打ち切れる（民法・会社法のような大規模法令の概観把握向け）。打ち切ったときは truncated: true と truncated_by: "depth" を返す。truncated が true になるのは depth で刈ったときだけで、応答の大きさでは打ち切らない（get_law_range の truncated は文字数の上限の意味）。応答の toc[].path（例 "Part3/Chapter2"）は get_law_range にそのまま渡せる。',
+    '法令の目次（編・章・節・条の構造）のみを取得する。トークン節約用。本則は `toc`、附則は改正法ごとに `suppl_provisions` へ分けて返す（現行の規定と、改正法ごとの施行日・経過措置を混ぜないため）。既定では附則は見出しと条数だけを返し、`suppl: "full"` で附則の中の条まで返す。depth で階層を浅く打ち切れる（民法・会社法のような大規模法令の概観把握向け）。打ち切ったときは truncated: true と truncated_by: "depth" を返す。truncated が true になるのは depth で刈ったときだけで、応答の大きさでは打ち切らない（get_law_range の truncated は文字数の上限の意味）。応答の toc[].path（例 "Part3/Chapter2"）は get_law_range にそのまま渡せる。前文がある法令は preamble と目次の - 前文 の行で示し（本文は get_law の article: "前文"）、附則ごとの別表・様式・付録は suppl_provisions[].appendices で返す（index は get_law の appendix に渡せる）。',
   inputSchema: {
     type: 'object',
     properties: {
@@ -384,7 +390,7 @@ export const verifyCitationsTool = {
 export const getLawRangeTool = {
   name: 'get_law_range',
   description:
-    '法令の編・章・節・款・目のいずれか、または附則 1 本を範囲にして、その中の条を本文ごと取得する。1 条ずつ引く get_law と、目次だけを返す get_toc の間を埋める（民法・会社法・消費税法のように get_law で 1 条ずつ引くと手数がかかり、法令全体では長すぎる場合に使う）。範囲は条の単位で文字数の上限まで返し、入り切らなかったときは truncated と続きの条番号（next_from_article）を返す。返した範囲（パス・見出し・条の数・最初と最後の条）は応答の range に入る。',
+    '法令の編・章・節・款・目のいずれか、または附則 1 本を範囲にして、その中の条を本文ごと取得する。1 条ずつ引く get_law と、目次だけを返す get_toc の間を埋める（民法・会社法・消費税法のように get_law で 1 条ずつ引くと手数がかかり、法令全体では長すぎる場合に使う）。範囲は条の単位で文字数の上限まで返し、入り切らなかったときは truncated と続きの条番号（next_from_article）を返す。返した範囲（パス・見出し・条の数・最初と最後の条）は応答の range に入る。附則 1 本の範囲では、条の後に附則の別表・様式・付録を文字数の上限に収まる分だけ入れ、入れたかどうかを range.appendices[].returned に、入れなかったものの get_law での取り方を range.next_actions に返す。',
   inputSchema: {
     type: 'object',
     properties: {

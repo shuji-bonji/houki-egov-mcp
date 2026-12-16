@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-`INGEST_VERSION` を 3 から 4 に上げます。DB のスキーマの版（3）は変えません。0.21.2 以前に作った DB は、`--bulk-download-everything` の実行が 1 回要ります。仕様 PR [#136](https://github.com/shuji-bonji/houki-egov-mcp/pull/136)（`20261214-ingest-preamble-appendix`）で承認した差分の実装です。閉じる Issue: #133（#132 は、取得のツールの差分 `20261214-read-preamble-suppl-appendix` の実装で閉じます）。
+`INGEST_VERSION` を 3 から 4 に上げます。DB のスキーマの版（3）は変えません。0.21.2 以前に作った DB は、`--bulk-download-everything` の実行が 1 回要ります。仕様 PR [#136](https://github.com/shuji-bonji/houki-egov-mcp/pull/136)（`20261214-ingest-preamble-appendix`）で承認した差分の実装です。あわせて、仕様 PR [#137](https://github.com/shuji-bonji/houki-egov-mcp/pull/137)（`20261214-read-preamble-suppl-appendix`）で承認した、取得のツールで前文と附則の別表・様式・付録を読む差分を実装します。閉じる Issue: #132・#133。
 
 ### 互換性
 
@@ -19,6 +19,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 | `search_fulltext { keyword: "営業用バスの標準軽油使用量" }`（入れ直した DB） | 0 件 | 運輸事業の振興の助成に関する法律施行規則の `article_num: "附則(1) 別表(1)"` のヒット |
 | `--status`（0.21.2 までに作った DB） | 警告なし | `[WARN] この DB は、houki-egov-mcp を更新する前に取り込んだものです。…` の 1 行 |
 | 0.22.0 の DB を 0.21.2 以前で引く | — | 引ける。前文の行は `Preamble`、附則の別表の行は `附則(1) Appendix1` と表示される |
+| `get_toc { law_name: "日本国憲法" }` | 前文は出ない | `preamble: { paragraph_count: 4 }`、`markdown` の目次の最初に `- 前文` |
+| `get_toc`（前文の無い法令） | `preamble` のキーが無い | `preamble: null` |
+| `get_toc` の `suppl_provisions[]` | `appendices` のキーが無い | `appendices`（配列。無ければ空）。`markdown` の附則の行に `・別表など <件数> 件` |
+| `get_law { law_name: "日本国憲法", article: "前文" }` | `INVALID_ARTICLE_NUM` | 前文を返す |
+| `get_law { …, suppl_index: 1, appendix: 1 }` | `INVALID_ARGUMENT`（`appendix` は inputSchema に無い） | 附則(1) の別表(1) を返す |
+| `get_law` の `format: "json"` の `data` | `appendix` のキーが無い | `appendix`（渡さないときは `null`）が常にある |
+| `get_law_range { …, suppl_index: <n> }`（別表のある附則） | 条（または項）だけ | 条（または項）の後に別表類。`range.appendices` に一覧 |
+| `get_law_range` の `range` | `appendices` のキーが無い | `appendices`（配列。本則の範囲と、別表類の無い附則では空） |
+
+`get_law_range` の `suppl_index` の応答は、別表のある附則で長くなります。`max_chars` の中に収まる分しか入れないので、応答が今の上限を超えることはありません。
 
 ### Added
 
@@ -27,6 +37,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **全件の取り込みを終えると、取り込みの版を DB に記録する**（#133）: `schema_meta` に `ingest_version = '4'` の行を書きます。`--sync` と `--bulk-download-by-date` は書きません（SPEC-EGOV-CLI-BULK-DOWNLOAD-039・SPEC-EGOV-DB-SCHEMA-030）
 - **houki-egov-mcp を更新する前に取り込んだ DB を引いたときの入れ直しの案内**（#133）: `search_fulltext` は `source: "bulk"` の応答に常に `ingest` を入れ、記録が無いか古い DB では、結果を返したうえで `note` と `next_actions`（`bulk_download_everything`）で `--bulk-download-everything` を案内します。`--status` は同じ場面で `[WARN]` の 1 行を出します（SPEC-EGOV-SEARCH-FULLTEXT-045・SPEC-EGOV-CLI-STATUS-015）
 - **受入テスト**: `src/spec-tests/20261214-ingest-preamble-appendix/`
+- **`get_toc` が前文と附則の別表・様式・付録を示す**（#132）: 応答に `preamble`（前文の段落の数か `null`）を置き、前文がある法令は目次の最初に `- 前文` の行を置きます。附則ごとに `appendices`（`index`・`tag`・`title`・`related_article`）を入れ、`markdown` の附則の行に `・別表など <件数> 件` を付け、`suppl: "full"` では条の行の後に `- 別表(<index>) <題>` の行を書きます。`index` は別表 → 様式 → 付録の順の番号で、`search_fulltext` の `附則(<n>) 別表(<m>)` の `<m>` と同じです（SPEC-EGOV-GET-TOC-031・032）
+- **`get_law` が前文と附則の別表・様式・付録を返す**（#132）: `article: "前文"` で前文を、`suppl_index` と新しい引数 `appendix`（1 以上の整数）で附則の別表・様式・付録を 1 つ返します。表は Markdown の表にし、図は字にせず、図だけの様式は `list_attachments` を案内する 1 行にします。`format: "json"` の `data` には `appendix` を常に置きます。目次にも前文の行を出します（SPEC-EGOV-GET-LAW-044・045・046）
+- **`get_law_range` の附則の範囲に別表・様式・付録を入れる**（#132）: `suppl_index` の範囲では、条（または項）の後に別表類の節を番号順に入れ、`range.appendices` に一覧と `returned` を返します。条を上限で打ち切ったときは入れず、`max_chars` に収まらない別表類の手前で止め、入れなかった別表類は `range.next_actions` で `get_law` の取り方を案内します。`range.truncated` と `next_from_article` は今までどおり条の打ち切りだけを表します（SPEC-EGOV-GET-LAW-RANGE-036・037）
+- **受入テスト**: `src/spec-tests/20261214-read-preamble-suppl-appendix/`
 
 ### Changed
 

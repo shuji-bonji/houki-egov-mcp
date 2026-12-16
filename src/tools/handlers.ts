@@ -113,6 +113,7 @@ export async function handleGetLaw(args: GetLawArgs) {
     // ここでは既定値を入れない（SPEC-EGOV-COMMON-ERRORS-032）
     format: args.format as 'markdown' | 'json' | 'toc' | undefined,
     suppl_index: args.suppl_index,
+    appendix: args.appendix,
     at: args.at,
   });
 }
