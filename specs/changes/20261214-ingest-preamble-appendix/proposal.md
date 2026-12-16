@@ -13,7 +13,7 @@ targets: [cli_bulk_download, search_fulltext, db_schema, cli_status]
 - 起こした日: 2026-12-14（JST）
 - 起こした役: Spec Steward
 - 対象 Issue: houki-egov-mcp #132（前文と附則の別表が全文検索の DB に入っておらず、`search_fulltext` で当たらない）の取り込みと検索の部分、houki-egov-mcp #133（取り込みの版が古い DB を引いたとき、`search_fulltext` の応答で入れ直しを案内する）
-- 前提: main（`d31ed1f`、v0.21.2）から切った。`specs/changes/` にほかの差分は無い
+- 前提: main（`d31ed1f`、v0.21.2）から切り、2026-12-16 JST に main（`508d6be`。#135 の `chore/sync-version` が入った後）の上へ載せ直した。`specs/changes/` にほかの差分は無い
 - 対になる差分: `20261214-read-preamble-suppl-appendix`（#132 の、`get_toc`・`get_law`・`get_law_range` で前文と附則の別表を読む部分）。同じ版で出す。この差分だけを先に実装しても動く
 - 版: 0.22.0（minor）。`INGEST_VERSION` を 3 から 4 に上げる。DB のスキーマの版（3）は変えない。利用者は `--bulk-download-everything` のやり直しが 1 回要る
 
