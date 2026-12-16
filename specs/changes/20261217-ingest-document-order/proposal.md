@@ -94,7 +94,7 @@ SEARCH-FULLTEXT-001・045 は、例の中に `current_version: 4` を書いて�
 
 ## 人が判断すること
 
-1. **0.22.0 の取り込み（Publisher）を先に済ませる。** 0.22.0 の 3 つの差分が `specs/current/` に入っておらず、`specs/releases/v0.22.0/` も無い。この差分は、除く「できないこと」の行と、取り込みの版（039）が current にあることを前提にしている。**勧める: この仕様 PR より前に、0.22.0 の取り込みのブランチ（例: `docs/20261217-publish-v0.22.0`）を別の会話で作ってマージする。** 取り込みを後にすると、この差分の「できないこと」の指示を当てる先が無く、`npx spec-ids next` も正しい番号を返さない
+1. **0.22.0 の取り込み（Publisher）を先に済ませる。** 0.22.0 の 3 つの差分が `specs/current/` に入っておらず、`specs/releases/v0.22.0/` も無い。この差分は、除く「できないこと」の行と、取り込みの版（039）が current にあることを前提にしている。**勧める: この仕様 PR より前に、0.22.0 の取り込みのブランチ（例: `docs/20261217-publish-v0.22.0`）を別の会話で作ってマージする。** 取り込みを後にすると、この差分の「できないこと」の指示を当てる先が無く、`npx spec-ids next` も正しい番号を返さない。今のままでは `spec-ids check` も採番の衝突で止まる（下の「確かめた値」）
 2. **文の途中の引用（`QuoteStruct`）の字を、文のどこに置くか（#134 の判断 1）。** **勧める: XML に書かれた位置のまま、区切りを足さずに置く。** 文の途中のルビ・数式（034・035）と同じ「XML に書かれた位置」の考え方で、字を足さないので検索の当たり外れが変わらない。改行を入れて文の後ろに置く案は、改行が「項・段落の境目」を表すという今の決まりが崩れるので採らない
 3. **表の欄の区切りを本文に入れるか（#134 の判断 2）。** **勧める: この差分では入れない（今のまま区切りなし）。「できないこと」に書く。** 入れると、表を持つ全部の行の本文が変わり、「変わるのは並びの違う行だけ」を全件で確かめることができなくなる。要るなら別の Issue にする
 4. **行の番号の振り方を、XML の順に変えるか。** 並びを保つ解析にすると、附則の別表・様式・付録や本則の別表類を XML の順に数えることもできるようになる。**勧める: 変えない。** 附則の別表の番号は `get_toc` の `appendices[].index` と `get_law` の `appendix` に同じ番号で渡しているので（GET-TOC-032）、取り込みだけ変えると、`search_fulltext` の `附則(<n>) 別表(<m>)` と取得のツールの番号がずれる。「できないこと」の行は残す
@@ -111,6 +111,7 @@ SEARCH-FULLTEXT-001・045 は、例の中に `current_version: 4` を書いて�
 | 附則の別表の番号と取得のツール | `src/services/law-tree.ts` の `SUPPL_APPENDIX_TAGS` は別表 → 様式 → 付録の順で、注記に「取り込みの `Suppl<n>_Appendix<m>` の `<m>` と同じ」とある | 同上 | 037、GET-TOC-032 |
 | 取り込みの版 | `INGEST_VERSION = 4`（`src/services/bulk/ingester.ts`）。`CURRENT_INGEST_VERSION = 4`（`src/test-helpers/ingest-preamble-appendix-fixture.ts`） | 同上 | 039 |
 | 取り込みの版を直に書いたテスト | `search_fulltext.test.ts`（20261214-ingest-preamble-appendix）の 166・176・269・277 行に `4`・`5` を直に書いている。`ingest_version` に `'4'` を入れるテストの準備が 4 ファイル（上の「実装の変更」） | 2026-12-17 02:40 JST、main `0f37d89` を `grep` | SEARCH-FULLTEXT-001・045 |
+| `spec-ids check` | 0.22.0 の差分が `specs/changes/` に残ったままでは、「同じ箱（changes）に SPEC-EGOV-SEARCH-FULLTEXT-001・045 が 2 回ある（採番の衝突）」で止まる。この差分の MODIFIED と、0.22.0 の差分 `20261214-ingest-preamble-appendix` の同じ ID がぶつかるため。0.22.0 の取り込みが済めば解ける見込み（「人が判断すること」1） | 2026-12-17 02:50 JST、クラウドの作業場所に main `0f37d89` を取り、この差分を置いて `npx spec-ids check`（@shuji-bonji/spec-ids 0.4 系）を実行した | — |
 | 0.21.1 の扱い | `specs/releases/v0.21.1/20261214-ruby-in-fulltext/proposal.md` は「0.21.1（patch）。不具合の修正。…`INGEST_VERSION` を 2 から 3 に上げる」 | 同上 | — |
 
 ## 確かめていない点
