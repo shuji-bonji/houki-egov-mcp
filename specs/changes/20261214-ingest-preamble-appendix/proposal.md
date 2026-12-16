@@ -1,6 +1,6 @@
 ---
-approved:
-pr:
+approved: 2026-12-16
+pr: 136
 implementation: required
 targets: [cli_bulk_download, search_fulltext, db_schema, cli_status]
 ---
