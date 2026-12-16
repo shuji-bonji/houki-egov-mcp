@@ -91,7 +91,9 @@ describe('get_law の json の paragraph_num と item_num（20261003-t4-response
 
   it('SPEC-EGOV-GET-LAW-024 SPEC-EGOV-GET-LAW-043 paragraph・item を渡さないと paragraph_num・item_num は null（キーはある。本則の条の suppl_index も null）', async () => {
     const r = await json({ article: '2' });
+    // appendix は 0.22.0 から常に置くキー（SPEC-EGOV-GET-LAW-045）
     expect(Object.keys(r.data).sort()).toEqual([
+      'appendix',
       'article_num',
       'item_num',
       'node',
@@ -99,6 +101,7 @@ describe('get_law の json の paragraph_num と item_num（20261003-t4-response
       'suppl_index',
     ]);
     expect(r.data.suppl_index).toBeNull();
+    expect(r.data.appendix).toBeNull();
     expect(r.data.paragraph_num).toBeNull();
     expect(r.data.item_num).toBeNull();
     const p = await json({ article: '2', paragraph: 2 });
