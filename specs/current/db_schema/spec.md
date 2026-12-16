@@ -8,7 +8,7 @@ pr: 50
 
 - 版: current
 - 起こした元: v0.15.1 の `src/db/index.ts`、`src/db/schema.ts`、`src/config.ts`（`BULK_CONFIG`）、`src/cli/index.ts`（DB を開く箇所と `--help`）、`src/db/schema.test.ts`
-- 関連する Issue: houki-egov-mcp #59・#60・#71（0.19.0 のスキーマの版 3）、houki-egov-mcp #108・#110（0.20.0）
+- 関連する Issue: houki-egov-mcp #59・#60・#71（0.19.0 のスキーマの版 3）、houki-egov-mcp #108・#110（0.20.0）、houki-egov-mcp #133（0.22.0）
 
 この文書は「利用者の手元にできる DB が何を持ち、どう振る舞うか」を書きます。どう実装しているか（関数名）は書きません。DB のテーブル名・列名は、利用者が sqlite3 で開いて見られ、`--status` や `search_fulltext` の結果の元になる外から見える約束なので書きます。
 
@@ -272,6 +272,18 @@ CLI の出力でも同じ形にする（CLI を `HOUKI_EGOV_DB_PATH=… npx …`
 | `HOUKI_EGOV_DB_PATH=/Users/bonji/dev$1/laws.db` | `HOUKI_EGOV_DB_PATH="$HOME"'/dev$1/laws.db' npx -y @shuji-bonji/houki-egov-mcp@latest --bulk-download-everything` |
 
 v0.19.x のコマンドは、どの場合も `houki-egov-mcp --bulk-download-everything`（グローバルにインストールしていないと `command not found`、`npx houki-egov-mcp` は npm に無い名前なので 404。houki-egov-mcp #108 の 2）。
+
+### SPEC-EGOV-DB-SCHEMA-030 `schema_meta` に取り込みの版を `ingest_version` として持つ
+
+`schema_meta` テーブルは、スキーマの版（`schema_version`。SPEC-EGOV-DB-SCHEMA-001）のほかに、取り込みの版を `key = 'ingest_version'` の行で持つ。
+
+- `value` は整数を文字列にしたもの。0.22.0 の取り込みの版は `'4'`
+- この行を書くのは、`--bulk-download-everything` が全件の取り込みを終えたときだけ（SPEC-EGOV-CLI-BULK-DOWNLOAD-039）。DB を作っただけの時点では、この行は無い
+- この行が無い DB は、0.21.2 以前の houki-egov-mcp で取り込んだ DB か、まだ全件の取り込みが終わっていない DB
+- この行を足しても、スキーマの版（3）は変えない。スキーマの版が 3 で、この行が無い DB と、値が今の版と違う DB は、SPEC-EGOV-DB-SCHEMA-025 の「版が同じ（3）」の DB として、今までどおり取り込み、表示し、引く
+- `--status` と `search_fulltext` は、この行を読むだけで、作らず書き換えない（SPEC-EGOV-DB-SCHEMA-025）
+
+例: 0.22.0 の `--bulk-download-everything` で作った DB の `schema_meta` は、`schema_version = '3'` と `ingest_version = '4'` の 2 行。0.21.2 で作った DB の `schema_meta` は `schema_version = '3'` の 1 行だけ（2026-12-14 17:46 JST に、同日 0.21.1 で入れ直した手元の DB で確かめた）で、0.22.0 の `search_fulltext` はこの DB を引いたうえで入れ直しを案内する（SPEC-EGOV-SEARCH-FULLTEXT-045）。
 
 ## できないこと
 

@@ -9,7 +9,7 @@ targets: [cli_bulk_download, search_fulltext, db_schema, cli_status]
 
 - 対象: `specs/current/cli_bulk_download/spec.md`、`specs/current/search_fulltext/spec.md`、`specs/current/db_schema/spec.md`、`specs/current/cli_status/spec.md`
 - 実装の変更の補足: 下の「実装の変更」
-- 状態: 草案（「人が判断すること」は 2026-12-16 JST に決定を反映済み。承認待ち）
+- 状態: 取り込み済み（v0.22.0）
 - 起こした日: 2026-12-14（JST）
 - 起こした役: Spec Steward
 - 対象 Issue: houki-egov-mcp #132（前文と附則の別表が全文検索の DB に入っておらず、`search_fulltext` で当たらない）の取り込みと検索の部分、houki-egov-mcp #133（取り込みの版が古い DB を引いたとき、`search_fulltext` の応答で入れ直しを案内する）
