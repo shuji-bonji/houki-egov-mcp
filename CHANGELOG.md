@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+`INGEST_VERSION` を 3 から 4 に上げます。DB のスキーマの版（3）は変えません。0.21.2 以前に作った DB は、`--bulk-download-everything` の実行が 1 回要ります。仕様 PR [#136](https://github.com/shuji-bonji/houki-egov-mcp/pull/136)（`20261214-ingest-preamble-appendix`）で承認した差分の実装です。閉じる Issue: #133（#132 は、取得のツールの差分 `20261214-read-preamble-suppl-appendix` の実装で閉じます）。
+
+### 互換性
+
+| 場面 | 0.21.2 | 0.22.0 |
+| --- | --- | --- |
+| 0.21.2 までに作った DB を、0.22.0 の `search_fulltext` で引く | 結果だけを返す | 結果に加えて、`ingest: { db_version: null, current_version: 4, outdated: true }`、入れ直しを案内する `note` と `next_actions` を返す |
+| 0.22.0 の `--bulk-download-everything` で入れ直した DB を引く | — | `ingest: { db_version: 4, current_version: 4, outdated: false }`。`note` と `next_actions` は無い |
+| `search_fulltext { keyword: "正当に選挙された国会における代表者" }`（入れ直した DB） | 0 件 | 日本国憲法の `article_num: "前文"` のヒット |
+| `search_fulltext { keyword: "営業用バスの標準軽油使用量" }`（入れ直した DB） | 0 件 | 運輸事業の振興の助成に関する法律施行規則の `article_num: "附則(1) 別表(1)"` のヒット |
+| `--status`（0.21.2 までに作った DB） | 警告なし | `[WARN] この DB は、houki-egov-mcp を更新する前に取り込んだものです。…` の 1 行 |
+| 0.22.0 の DB を 0.21.2 以前で引く | — | 引ける。前文の行は `Preamble`、附則の別表の行は `附則(1) Appendix1` と表示される |
+
+### Added
+
+- **前文・附則の別表・附則の様式・附則の付録・別記の書式・付録を取り込む**（#132）: 前文は 1 法令につき 1 行（`article_num` は `Preamble`）、附則の別表・様式・付録は 1 つにつき 1 行（`Suppl<n>_Appendix<m>`。附則の中で 別表 → 様式 → 付録 の順に番号を振る）、本則の書式と付録は今までの別表の番号の続き（`Appendix<n>`）です。今ある行の番号と中身は変わりません。題も本文も空の要素（図だけで題の無い書式など）は行にしません（SPEC-EGOV-CLI-BULK-DOWNLOAD-036・037・038）
+- **`search_fulltext` が前文と附則の別表を表示する形**: `article_num` は `前文` と `附則(<n>) 別表(<m>)`（SPEC-EGOV-SEARCH-FULLTEXT-004）
+- **全件の取り込みを終えると、取り込みの版を DB に記録する**（#133）: `schema_meta` に `ingest_version = '4'` の行を書きます。`--sync` と `--bulk-download-by-date` は書きません（SPEC-EGOV-CLI-BULK-DOWNLOAD-039・SPEC-EGOV-DB-SCHEMA-030）
+- **houki-egov-mcp を更新する前に取り込んだ DB を引いたときの入れ直しの案内**（#133）: `search_fulltext` は `source: "bulk"` の応答に常に `ingest` を入れ、記録が無いか古い DB では、結果を返したうえで `note` と `next_actions`（`bulk_download_everything`）で `--bulk-download-everything` を案内します。`--status` は同じ場面で `[WARN]` の 1 行を出します（SPEC-EGOV-SEARCH-FULLTEXT-045・SPEC-EGOV-CLI-STATUS-015）
+- **受入テスト**: `src/spec-tests/20261214-ingest-preamble-appendix/`
+
 ### Changed
 
 - 版を上げる `npm version <patch|minor|major>` で、`server.json`（MCP レジストリに登録する版。`version` と `packages[].version`）と `.claude-plugin/plugin.json` の `version` も同じ版にし、同じコミットに入れるようにしました（`package.json` の `version` スクリプトから `scripts/sync-version.mjs` を呼ぶ）。CI の lint ジョブでは `node scripts/sync-version.mjs --check` で 3 つのファイルの版がそろっているかを確かめます。npm で配布する中身（`dist/`）は変わりません

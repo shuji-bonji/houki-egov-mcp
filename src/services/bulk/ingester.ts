@@ -39,6 +39,7 @@ import { createHash } from 'node:crypto';
 import { normalizeJpText } from '@shuji-bonji/houki-abbreviations';
 import type DatabaseT from 'better-sqlite3';
 
+import { readIngestVersion, writeIngestVersion } from '../../db/schema.js';
 import { type AllLawListRow, parseAllLawList } from './csv-parser.js';
 import { type ParsedLaw, parseLawXml } from './xml-parser.js';
 import type { ZipReader } from './zip-reader.js';
@@ -129,8 +130,34 @@ const CSV_PATTERN = /(?:^|\/)([^/]*\.csv)$/i;
  * - 2: v0.5.1 (xml-parser が Part (編) 配下の Article を拾うよう修正)
  * - 3: v0.21.1 (読みと傍点のルビを捨て、文の途中のルビ・上付き・下付き・傍線・数式の字を元の位置に置く。
  *      SPEC-EGOV-CLI-BULK-DOWNLOAD-034・035、#124)
+ * - 4: v0.22.0 (前文・附則の別表・附則の様式・附則の付録・別記の書式・付録を取り込む。
+ *      SPEC-EGOV-CLI-BULK-DOWNLOAD-036・037・038、#132)
+ *
+ * v0.22.0 から、全件の取り込み（`fullSnapshot: true`）を終えると、この値を `schema_meta` の
+ * `ingest_version` に記録します（SPEC-EGOV-CLI-BULK-DOWNLOAD-039・SPEC-EGOV-DB-SCHEMA-030）。
+ * `search_fulltext` と `--status` は、記録が無いか古い DB に入れ直しを案内します（#133）
  */
-export const INGEST_VERSION = 3;
+export const INGEST_VERSION = 4;
+
+/** DB の取り込みの版と、この houki-egov-mcp の取り込みの版（SPEC-EGOV-SEARCH-FULLTEXT-045） */
+export interface IngestInfo {
+  /** DB に記録された取り込みの版。記録が無い・整数として読めないときは null */
+  db_version: number | null;
+  /** この houki-egov-mcp の取り込みの版（INGEST_VERSION） */
+  current_version: number;
+  /** db_version が null か、current_version より小さい */
+  outdated: boolean;
+}
+
+/** DB の取り込みの版の記録を読んで、入れ直しが要るかを返す。DB には書き込まない */
+export function readIngestInfo(db: DatabaseT.Database): IngestInfo {
+  const dbVersion = readIngestVersion(db);
+  return {
+    db_version: dbVersion,
+    current_version: INGEST_VERSION,
+    outdated: dbVersion === null || dbVersion < INGEST_VERSION,
+  };
+}
 
 /** 西暦変換用の元号オフセット */
 const ERA_OFFSETS: Record<string, number> = {
@@ -413,6 +440,9 @@ export async function ingestZip(opts: IngestZipOptions): Promise<IngestResult> {
   //    全件の zip は現行の版と未施行の版だけを入れるので、CSV に無い未施行の版は施行されて置き換わった版
   if (fullSnapshot) {
     statusChanged += demoteReplacedUnenforced(db, csvByRevisionId);
+    // CSV のすべての行を処理し終えたので、取り込みの版を記録する（SPEC-EGOV-CLI-BULK-DOWNLOAD-039）。
+    // 差分の取り込み（--sync・--bulk-download-by-date）は記録を作らず、書き換えない
+    writeIngestVersion(db, INGEST_VERSION);
   }
 
   // 8) sync_state を更新 (差分 zip の CSV は当日更新分だけなので total_laws は DB の件数を使う)

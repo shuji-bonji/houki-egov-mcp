@@ -21,6 +21,7 @@ import {
 } from '../db/index.js';
 import { type LawServiceError, makeError, NEXT_ACTIONS } from '../errors.js';
 import { findLawHierarchy, listLawHierarchyNames } from '../knowledge/law-hierarchy.js';
+import { type IngestInfo, readIngestInfo } from '../services/bulk/ingester.js';
 import {
   type FreshnessInfo,
   responseFreshness,
@@ -175,6 +176,11 @@ export interface SearchFulltextBulkResponse {
     /** 分野での絞り込みはしない。domain の引数は 0.18.0 で外した（SPEC-EGOV-SEARCH-FULLTEXT-022）。キーは残す */
     domain: { requested: null; applied: false; note: string };
   };
+  /** DB の取り込みの版と、この houki-egov-mcp の取り込みの版（SPEC-EGOV-SEARCH-FULLTEXT-045） */
+  ingest: IngestInfo;
+  /** 取り込みが古い DB を引いたときだけ付く入れ直しの案内（SPEC-EGOV-SEARCH-FULLTEXT-045） */
+  note?: string;
+  next_actions?: Array<{ action: string; reason: string; example?: Record<string, unknown> }>;
 }
 
 /** search_fulltext の API フォールバック応答 (v0.3.x までと同じ `note` / `fallback` を保持) */
@@ -251,6 +257,8 @@ export async function handleSearchFulltext(
       throw err;
     }
     const freshness = responseFreshness(sync, displayDbPath(location.absolutePath));
+    // 取り込みの版の記録を読むだけで、作らず書き換えない（SPEC-EGOV-SEARCH-FULLTEXT-039・045）
+    const ingest = readIngestInfo(db);
 
     const response: SearchFulltextBulkResponse = {
       keyword,
@@ -262,14 +270,36 @@ export async function handleSearchFulltext(
         law_type: args.law_type ?? null,
         domain: { requested: null, applied: false, note: DOMAIN_NOT_APPLIED_NOTE },
       },
+      ingest,
     };
     if (result.short_tokens) response.short_tokens = result.short_tokens;
     if (result.expanded) response.expanded_keywords = result.expanded;
     if (result.law_scope) response.law_scope = result.law_scope;
+    if (ingest.outdated) {
+      // 結果を返したうえで入れ直しを案内する。search_law には切り替えない（SPEC-EGOV-SEARCH-FULLTEXT-045）
+      const command = guideCommand('--bulk-download-everything', location);
+      response.note = reingestNote(displayDbPath(location.absolutePath), command);
+      response.next_actions = [
+        {
+          action: 'bulk_download_everything',
+          reason:
+            'ローカル DB を今の houki-egov-mcp で取り込み直すと、検索に出ない部分が無くなります',
+          example: { command },
+        },
+      ];
+    }
     return response;
   } finally {
     closeDb(db);
   }
+}
+
+/**
+ * 取り込みが古い DB を引いたときの note（SPEC-EGOV-SEARCH-FULLTEXT-045）。
+ * LLM が利用者にそのまま伝えることがあるので、取り込みの版の数字と「版」の語を入れない
+ */
+function reingestNote(path: string, command: string): string {
+  return `このローカル DB (${path}) は、houki-egov-mcp を更新する前に取り込んだものです。今の houki-egov-mcp なら探せる部分が入っていなかったり、本文が前の形のままだったりすることがあります。\`${command}\` を 1 回実行すると、取り込み直して解消します（全件の zip 約 290 MB を取得し、10 分ほどかかります）`;
 }
 
 /**

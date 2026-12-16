@@ -222,7 +222,9 @@ export {
 export {
   getSchemaVersion,
   initSchema,
+  readIngestVersion,
   readSchemaVersion,
   recreateSchema,
   SCHEMA_VERSION,
+  writeIngestVersion,
 } from './schema.js';

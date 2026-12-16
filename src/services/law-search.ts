@@ -177,10 +177,17 @@ export function isSupplementaryArticle(articleNum: string): boolean {
  * - 条を持たず段落だけの附則: `Suppl2_intro` → `附則(2)`（条番号を付けない。SPEC-EGOV-SEARCH-FULLTEXT-041）
  * - 附則: `Suppl3_1` → `附則(3) 1`、`Suppl137_51_2` → `附則(137) 51の2`
  *   ※ 括弧内は法令 XML 内での附則の通し番号 (改正法ごとに附則が積み重なる)
- * - 別表: `Appendix2` → `別表(2)`
+ * - 前文: `Preamble` → `前文`（v0.22.0）
+ * - 附則の別表・様式・付録: `Suppl1_Appendix2` → `附則(1) 別表(2)`（v0.22.0）
+ * - 別表: `Appendix2` → `別表(2)`（別記・別図・様式・書式・付録も同じ形）
  */
 export function formatArticleNumForDisplay(articleNum: string): string {
   if (articleNum === 'MainProvision') return '本則';
+  // 前文（SPEC-EGOV-SEARCH-FULLTEXT-004・SPEC-EGOV-CLI-BULK-DOWNLOAD-036）
+  if (articleNum === 'Preamble') return '前文';
+  // 附則の別表・様式・付録は、附則の条の形より先に判定する（SPEC-EGOV-CLI-BULK-DOWNLOAD-037）
+  const supplAppendix = articleNum.match(/^Suppl(\d+)_Appendix(\d+)$/);
+  if (supplAppendix) return `附則(${supplAppendix[1]}) 別表(${supplAppendix[2]})`;
   const supplIntro = articleNum.match(/^Suppl(\d+)_intro$/);
   if (supplIntro) return `附則(${supplIntro[1]})`;
   const suppl = articleNum.match(/^Suppl(\d+)_(.+)$/);

@@ -209,6 +209,35 @@ export function initSchema(db: DatabaseT.Database): void {
   setSchemaVersion(db, SCHEMA_VERSION);
 }
 
+/**
+ * schema_meta の ingest_version（取り込みの版。SPEC-EGOV-DB-SCHEMA-030）を読む。
+ * schema_meta が無い・行が無い・整数として読めないときは null
+ */
+export function readIngestVersion(db: DatabaseT.Database): number | null {
+  const table = db
+    .prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'schema_meta'")
+    .get();
+  if (!table) return null;
+  const row = db.prepare('SELECT value FROM schema_meta WHERE key = ?').get('ingest_version') as
+    | { value: string | null }
+    | undefined;
+  if (!row || row.value == null) return null;
+  const value = String(row.value);
+  if (!/^-?\d+$/.test(value)) return null;
+  return Number.parseInt(value, 10);
+}
+
+/**
+ * schema_meta の ingest_version を書く。`--bulk-download-everything` が全件の取り込みを終えたときだけ呼ぶ
+ * （SPEC-EGOV-CLI-BULK-DOWNLOAD-039・SPEC-EGOV-DB-SCHEMA-030）
+ */
+export function writeIngestVersion(db: DatabaseT.Database, v: number): void {
+  db.prepare(
+    `INSERT INTO schema_meta(key, value) VALUES ('ingest_version', ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value`
+  ).run(String(v));
+}
+
 /** schema_meta の schema_version を更新する */
 function setSchemaVersion(db: DatabaseT.Database, v: number): void {
   db.prepare(

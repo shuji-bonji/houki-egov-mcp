@@ -20,14 +20,19 @@
  *       │   └── Article (Num) > ArticleCaption + ArticleTitle + Paragraph[]
  *       │       └── Paragraph (Num) > ParagraphNum + ParagraphSentence > Sentence + Item[]
  *       │           └── Item (Num) > ItemTitle + ItemSentence > Sentence + Subitem[]
+ *       ├── Preamble > Paragraph[]              前文 (日本国憲法など)
  *       ├── SupplProvision (Num)                附則。配下にも Article がある
- *       └── AppdxTable / AppdxNote / AppdxFig / AppdxStyle  別表・別記
+ *       │   └── SupplProvisionAppdxTable / SupplProvisionAppdxStyle / SupplProvisionAppdx  附則の別表・様式・付録
+ *       └── AppdxTable / AppdxNote / AppdxFig / AppdxStyle / AppdxFormat / Appdx  別表・別記・書式・付録
  *
  * 設計判断 (PHASE2-DESIGN.md §5.3-5.5):
  *  - TOC は body に含めない (重複ノイズになる)
  *  - 本則 (MainProvision) と附則 (SupplProvision) の Article は同じ articles テーブルに格納
  *    - 附則 article_num は `Suppl{idx}_{原 Num}` 形式 (例: `Suppl1_1`)
- *  - 別表 (AppdxTable / AppdxNote / AppdxFig / AppdxStyle) は article_num=`Appendix{idx}` で格納
+ *  - 別表 (AppdxTable / AppdxNote / AppdxFig / AppdxStyle) は article_num=`Appendix{idx}` で格納。
+ *    書式 (AppdxFormat) と付録 (Appdx) はその番号の続き (v0.22.0。SPEC-EGOV-CLI-BULK-DOWNLOAD-038)
+ *  - 前文 (Preamble) は article_num=`Preamble` の 1 行 (v0.22.0。SPEC-EGOV-CLI-BULK-DOWNLOAD-036)
+ *  - 附則の別表・様式・付録は article_num=`Suppl{idx}_Appendix{m}` (v0.22.0。SPEC-EGOV-CLI-BULK-DOWNLOAD-037)
  *  - chapter_path は walk 中に蓄積した Title を半角空白で連結 (例: `第一章　総則 第一節　目的`)
  *  - body_raw は ArticleCaption / ArticleTitle を除く全テキストを連結 (改行は Paragraph 境界)
  *
@@ -75,8 +80,10 @@ export interface ParsedArticle {
    * Article 識別子。
    * - 本則: Article@Num の値そのまま (例: `1`, `12_2` (12 条の 2))
    * - 条を持たず段落だけの本則: `MainProvision`（段落の文を改行でつないだ 1 行。SPEC-EGOV-CLI-BULK-DOWNLOAD-027）
+   * - 前文: `Preamble`（SPEC-EGOV-CLI-BULK-DOWNLOAD-036）
    * - 附則: `Suppl{idx}_{Num}` (例: `Suppl1_1`)
-   * - 別表: `Appendix{idx}` (`AppdxTable` / `AppdxNote` / `AppdxFig` / `AppdxStyle` をまとめて)
+   * - 附則の別表・様式・付録: `Suppl{idx}_Appendix{m}`（SPEC-EGOV-CLI-BULK-DOWNLOAD-037）
+   * - 別表: `Appendix{idx}` (`AppdxTable` / `AppdxNote` / `AppdxFig` / `AppdxStyle` / `AppdxFormat` / `Appdx` をまとめて)
    */
   article_num: string;
   /** ArticleCaption テキスト or 別表タイトル (空文字 → null) */
@@ -124,6 +131,11 @@ const ARRAY_ELEMENTS = new Set([
   'AppdxNote',
   'AppdxFig',
   'AppdxStyle',
+  'AppdxFormat',
+  'Appdx',
+  'SupplProvisionAppdxTable',
+  'SupplProvisionAppdxStyle',
+  'SupplProvisionAppdx',
 ]);
 
 const xmlParser = new XMLParser({
@@ -224,13 +236,25 @@ export function parseLawXml(xml: string): ParsedLaw {
 
   const articles: ParsedArticle[] = [];
 
+  // 前文（SPEC-EGOV-CLI-BULK-DOWNLOAD-036）。段落の文を改行でつないで 1 行にする。字が無ければ作らない
+  const preambleBody = paragraphsText(asArray(lawBody.Preamble));
+  if (preambleBody) {
+    articles.push({
+      article_num: 'Preamble',
+      caption: null,
+      chapter_path: '前文',
+      body_raw: preambleBody,
+    });
+  }
+
   // 本則
   if (lawBody.MainProvision) {
+    const before = articles.length;
     walkArticles(lawBody.MainProvision, [], articles, '');
     // 条を持たず段落だけの本則（改暦ノ布告など）は、段落の文を改行でつないで 1 行にする
     // （SPEC-EGOV-CLI-BULK-DOWNLOAD-027）。条が 1 つでもあればこの行は作らない
     const main = lawBody.MainProvision as Record<string, unknown>;
-    if (articles.length === 0 && Array.isArray(main.Paragraph) && main.Paragraph.length > 0) {
+    if (articles.length === before && Array.isArray(main.Paragraph) && main.Paragraph.length > 0) {
       const mainBody = (main.Paragraph as unknown[])
         .map((p) => extractInlineText(p).trim())
         .filter(Boolean)
@@ -251,7 +275,11 @@ export function parseLawXml(xml: string): ParsedLaw {
   for (let i = 0; i < supplProvisions.length; i++) {
     const suppl = supplProvisions[i] as Record<string, unknown>;
     const supplLabel = extractInlineText(suppl.SupplProvisionLabel).trim() || `附則${i + 1}`;
+    const beforeArticles = articles.length;
     walkArticles(suppl, [supplLabel], articles, `Suppl${i + 1}_`);
+    // 附則に条があるかは、この附則で walkArticles が足した行の数で決める。
+    // 附則の別表の行（`Suppl<i>_Appendix<m>`）は数えない（SPEC-EGOV-CLI-BULK-DOWNLOAD-037）
+    const hasArticleInThisSuppl = articles.length > beforeArticles;
 
     // SupplProvision 直下の Paragraph も「附則本文」として article 1 件にまとめる
     if (Array.isArray(suppl.Paragraph) && suppl.Paragraph.length > 0) {
@@ -261,9 +289,6 @@ export function parseLawXml(xml: string): ParsedLaw {
         .join('\n');
       if (supplBody) {
         // Article が 1 つも下にぶら下がっていない場合のみ追加 (重複回避)
-        const hasArticleInThisSuppl = articles.some(
-          (a) => a.article_num.startsWith(`Suppl${i + 1}_`) && !a.article_num.endsWith('_intro')
-        );
         if (!hasArticleInThisSuppl) {
           // 条の見出しの列は NULL。附則の見出しは chapter_path に置く（SPEC-EGOV-CLI-BULK-DOWNLOAD-012。#101）
           articles.push({
@@ -275,6 +300,9 @@ export function parseLawXml(xml: string): ParsedLaw {
         }
       }
     }
+
+    // 附則の別表・様式・付録（SPEC-EGOV-CLI-BULK-DOWNLOAD-037）
+    appendSupplAppendices(suppl, supplLabel, `Suppl${i + 1}_`, articles);
   }
 
   // 別表
@@ -372,18 +400,40 @@ function extractArticleBody(article: Record<string, unknown>): string {
 }
 
 /**
- * AppdxTable / AppdxNote / AppdxFig / AppdxStyle をまとめて articles に追加する。
+ * 段落（`Paragraph`）を持つ要素の配列から、段落の文を改行でつないだ字を返す（前文用）。
+ * 字の無い段落は飛ばす
+ */
+function paragraphsText(nodes: unknown[]): string {
+  const lines: string[] = [];
+  for (const node of nodes) {
+    if (!node || typeof node !== 'object') continue;
+    for (const p of asArray((node as Record<string, unknown>).Paragraph)) {
+      const t = extractInlineText(p).trim();
+      if (t) lines.push(t);
+    }
+  }
+  return lines.join('\n');
+}
+
+/**
+ * AppdxTable / AppdxNote / AppdxFig / AppdxStyle をまとめて articles に追加し、
+ * その番号の続きに AppdxFormat（書式）/ Appdx（付録）を追加する。
  * article_num は `Appendix{連番}` (種別跨ぎで通し番号)。
+ *
+ * 書式と付録（SPEC-EGOV-CLI-BULK-DOWNLOAD-038）は、題も本文も空なら行にしない（番号には数える）。
+ * 別表・別記・別図・様式は、今までどおり空でも行にする（0.21.2 までの行を変えないため）
  */
 function appendAppendices(lawBody: Record<string, unknown>, out: ParsedArticle[]): void {
   let idx = 0;
-  const APPDX_TYPES: Array<readonly [string, string]> = [
-    ['AppdxTable', 'AppdxTableTitle'],
-    ['AppdxNote', 'AppdxNoteTitle'],
-    ['AppdxFig', 'AppdxFigTitle'],
-    ['AppdxStyle', 'AppdxStyleTitle'],
+  const APPDX_TYPES: Array<readonly [string, string, boolean]> = [
+    ['AppdxTable', 'AppdxTableTitle', false],
+    ['AppdxNote', 'AppdxNoteTitle', false],
+    ['AppdxFig', 'AppdxFigTitle', false],
+    ['AppdxStyle', 'AppdxStyleTitle', false],
+    ['AppdxFormat', 'AppdxFormatTitle', true],
+    ['Appdx', 'ArithFormulaNum', true],
   ];
-  for (const [tag, titleTag] of APPDX_TYPES) {
+  for (const [tag, titleTag, skipEmpty] of APPDX_TYPES) {
     const list = asArray(lawBody[tag]);
     for (const node of list) {
       idx++;
@@ -391,10 +441,48 @@ function appendAppendices(lawBody: Record<string, unknown>, out: ParsedArticle[]
       const title = extractInlineText(obj[titleTag]).trim();
       // タイトルだけ除いた body
       const body = extractInlineTextExcept(obj, [titleTag]).trim();
+      if (skipEmpty && !title && !body) continue;
       out.push({
         article_num: `Appendix${idx}`,
         caption: title || null,
         chapter_path: title || '別表',
+        body_raw: body,
+      });
+    }
+  }
+}
+
+/**
+ * 附則の別表（SupplProvisionAppdxTable）・様式（SupplProvisionAppdxStyle）・付録（SupplProvisionAppdx）を
+ * articles に追加する（SPEC-EGOV-CLI-BULK-DOWNLOAD-037）。
+ *
+ * article_num は `Suppl{附則の順番}_Appendix{附則の中での番号}`。番号は 別表 → 様式 → 付録 の順の通し番号。
+ * fast-xml-parser がタグごとにまとめるため、XML で交互に並んでいても、この順で数える。
+ * 題も本文も空の要素は行にしない（番号には数える）。編章節の見出しは附則の見出し
+ */
+function appendSupplAppendices(
+  suppl: Record<string, unknown>,
+  supplLabel: string,
+  numPrefix: string,
+  out: ParsedArticle[]
+): void {
+  let idx = 0;
+  const SUPPL_APPDX_TYPES: Array<readonly [string, string]> = [
+    ['SupplProvisionAppdxTable', 'SupplProvisionAppdxTableTitle'],
+    ['SupplProvisionAppdxStyle', 'SupplProvisionAppdxStyleTitle'],
+    ['SupplProvisionAppdx', 'ArithFormulaNum'],
+  ];
+  for (const [tag, titleTag] of SUPPL_APPDX_TYPES) {
+    for (const node of asArray(suppl[tag])) {
+      idx++;
+      const obj = node as Record<string, unknown>;
+      const title = extractInlineText(obj[titleTag]).trim();
+      const body = extractInlineTextExcept(obj, [titleTag]).trim();
+      if (!title && !body) continue;
+      out.push({
+        article_num: `${numPrefix}Appendix${idx}`,
+        caption: title || null,
+        chapter_path: supplLabel,
         body_raw: body,
       });
     }

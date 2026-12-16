@@ -36,7 +36,12 @@ import {
   openUsableDb,
   resolveDbLocation,
 } from '../db/index.js';
-import { countOverdueUnenforced, type IngestResult, ingestZip } from '../services/bulk/ingester.js';
+import {
+  countOverdueUnenforced,
+  type IngestResult,
+  ingestZip,
+  readIngestInfo,
+} from '../services/bulk/ingester.js';
 import {
   createSqliteSyncStore,
   isNoDiffResponse,
@@ -499,6 +504,14 @@ function overdueWarning(lastSyncDate: string, n: number, location: DbLocation): 
   return `[WARN] 施行日が last_sync_date (${lastSyncDate}) より前なのに未施行 (UnEnforced) のままの版が ${n} 件あります。${guideCommand('--bulk-download-everything', location)} を 1 回実行すると直ります（全件の zip 約 290 MB を取得します。条の本文は入れ直しません）`;
 }
 
+/**
+ * 取り込みの版の記録が無いか古い DB の警告の文（SPEC-EGOV-CLI-STATUS-015）。
+ * 「版」の語と版の数字は入れない。コマンドは案内のコマンドの形（SPEC-EGOV-DB-SCHEMA-029）
+ */
+function reingestWarning(location: DbLocation): string {
+  return `[WARN] この DB は、houki-egov-mcp を更新する前に取り込んだものです。検索に出ない部分があることがあります。${guideCommand('--bulk-download-everything', location)} を 1 回実行すると取り込み直します（全件の zip 約 290 MB を取得します）`;
+}
+
 /** `--status` の 3 行目の値（SPEC-EGOV-CLI-STATUS-013） */
 function settingLabel(setting: DbLocationSetting): string {
   if (setting === '既定') return setting;
@@ -615,6 +628,10 @@ async function runStatus(): Promise<CliResult> {
       // 施行日を過ぎても未施行のままの版（SPEC-EGOV-CLI-STATUS-012）。標準出力に出す
       const overdue = countOverdueUnenforced(db, fresh.last_sync_date);
       if (overdue > 0) console.log(overdueWarning(fresh.last_sync_date, overdue, location));
+    }
+    // houki-egov-mcp を更新する前に取り込んだ DB（SPEC-EGOV-CLI-STATUS-015）。記録を読むだけで書き換えない
+    if (counts.revisions > 0 && readIngestInfo(db).outdated) {
+      console.log(reingestWarning(location));
     }
     return { exitCode: 0, command: 'status' };
   } finally {
