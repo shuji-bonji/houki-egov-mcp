@@ -8,7 +8,7 @@ pr: 50
 
 - 版: current
 - 起こした元: v0.15.1 の `src/tools/definitions.ts`、`src/tools/handlers.ts`、`src/services/law-service.ts`、`src/services/law-tree.ts`、`src/formatters/markdown.ts`、`src/utils/article-num.ts`、`src/server.test.ts`、`src/tools/handlers.test.ts`、`src/services/law-tree.test.ts`、`src/formatters/markdown.test.ts`、`src/utils/article-num.test.ts`、`CHANGELOG.md`
-- 関連する Issue: houki-egov-mcp #16（Markdown の条・号の表示）、#17（漢数字の条番号・号番号）、#24（本則と附則を分ける）
+- 関連する Issue: houki-egov-mcp #16（Markdown の条・号の表示）、#17（漢数字の条番号・号番号）、#24（本則と附則を分ける）、houki-egov-mcp #132（0.22.0）
 
 この文書は「このツールは何をするか」を書きます。どう実装しているか（関数名・テーブル名）は書きません。
 
@@ -21,12 +21,13 @@ pr: 50
 | 引数        | 必須 | 内容                                                                                                                                              |
 | ----------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `law_name`  | 必須 | 法令名または略称。例: `"消費税法"`、`"消法"`、`"労基法"`、`"民法"`                                                                                |
-| `article`   | 任意 | 条番号。例: `"30"`、`"30の2"`、`"第30条の2"`、`"第三十条"`、`"三十の二"`、`"３０"`。省くと目次を返す（`format` が `json` のときを除く）。`suppl_index` を渡さないときは本則の中だけを探す（SPEC-EGOV-GET-LAW-042） |
+| `article`   | 任意 | 条番号。例: `"30"`、`"30の2"`、`"第30条の2"`、`"第三十条"`、`"三十の二"`、`"３０"`。省くと目次を返す（`format` が `json` のときを除く）。`suppl_index` を渡さないときは本則の中だけを探す（SPEC-EGOV-GET-LAW-042）。`"前文"` を渡すと前文を返す（SPEC-EGOV-GET-LAW-044） |
 | `paragraph` | 任意 | 項番号。1 以上の整数（SPEC-EGOV-GET-LAW-036）。省くと条全体 |
 | `item`      | 任意 | 号番号。数値（`8`）か文字列（`"8"`・`"8の2"`・`"第8号の2"`・`"八の二"`）。枝番号の号は文字列で指定する。項が複数ある条では `paragraph` も指定する |
 | `format`    | 任意 | `markdown`（既定。条文）、`toc`（目次だけ）、`json`（構造化）                                                                                     |
 | `at`        | 任意 | 時点。`YYYY-MM-DD`（SPEC-EGOV-GET-LAW-037）。その時点の条文を取る |
 | `suppl_index` | 任意 | 附則の番号。1 以上の整数（SPEC-EGOV-GET-LAW-043）。`get_toc` の `suppl_provisions[].index`、`get_law_range` の `suppl_index` と同じ番号。渡すと `article` をその附則の中で探す |
+| `appendix` | 任意 | 附則の別表・様式・付録の番号。1 以上の整数。`suppl_index` と一緒に渡す（SPEC-EGOV-GET-LAW-045）。`get_toc` の `suppl_provisions[].appendices[].index` と同じ番号 |
 
 ## 処理の流れ
 
@@ -393,6 +394,41 @@ tools/list の inputSchema の `suppl_index` は `type: "integer"`、`minimum: 1
 
 例: `{ law_name: "消費税法", article: "100", suppl_index: 27 }` の `markdown` は `# 消費税法 附則(27) 第100条` で始まり、2 行目は `附則(27) 平成八年六月一四日法律第八二号（抄）`、3 行目は `（消費税法の一部改正に伴う経過措置）`。`{ law_name: "消費税法", article: "100", suppl_index: 27, format: "json" }` の `data.suppl_index` は `27`、`{ law_name: "消費税法", article: "30", format: "json" }` の `data.suppl_index` は `null`。`{ law_name: "消費税法", article: "100", suppl_index: 999 }` は `RANGE_NOT_FOUND`、`hint` に `附則は 168 本`（2026-10-03 の本数）。`{ law_name: "消費税法", suppl_index: 27 }` は `INVALID_ARGUMENT`。
 
+### SPEC-EGOV-GET-LAW-044 `article: "前文"` で前文を返す
+
+`article` が、前後の空白を除いて `前文` のときは、条番号として読まず（SPEC-EGOV-GET-LAW-004・005 を使わず）、その法令の前文（e-Gov の `Preamble`）を返す。`search_fulltext` のヒットの `article_num: "前文"`（SPEC-EGOV-SEARCH-FULLTEXT-004）を、そのまま渡せる。
+
+- markdown の 1 行目は `# <法令名> 前文`。本文は、前文の段落を、段落ごとに空行で区切って並べる。2 つ目以降の段落にも項番号の行（SPEC-EGOV-GET-LAW-015）は付けない。末尾の出典の行は SPEC-EGOV-GET-LAW-021 と同じ
+- json の `data` は、`article_num: "Preamble"`、`node` が前文のノード（`tag: "Preamble"`）、`paragraph_num: null`、`item_num: null`、`suppl_index: null`、`appendix: null`
+- `at` を渡すと、その時点の前文を返す（SPEC-EGOV-GET-LAW-034）
+- `paragraph`・`item`・`suppl_index`・`appendix` のどれかを一緒に渡すと、法令を取らずに `INVALID_ARGUMENT`（`error: "前文には paragraph・item・suppl_index・appendix を付けられません"`）
+- 前文の無い法令では `ARTICLE_NOT_FOUND`（`error: "条文が見つかりません: 前文"`、`hint: "この法令に前文はありません"`、`next_actions` に `{ action: "get_toc", example: { law_name } }`）
+- `前文` 以外の書き方（`"前　文"`、`"Preamble"` など）は、今までどおり条番号として読む（読めなければ `INVALID_ARTICLE_NUM`）
+
+例（XML は 2026-12-14 JST に e-Gov 法令 API で確かめた。応答は見込み）: `{ law_name: "日本国憲法", article: "前文" }` の `markdown` は `# 日本国憲法 前文` で始まり、`日本国民は、正当に選挙された国会における代表者を通じて行動し、…` で始まる段落から、空行で区切った 4 つの段落が続き、`**第2項**` の行は無い。`{ law_name: "日本国憲法", article: "前文", format: "json" }` の `data.article_num` は `"Preamble"`、`data.node.tag` は `"Preamble"`。`{ law_name: "民法", article: "前文" }` は `ARTICLE_NOT_FOUND` で、`hint` は `この法令に前文はありません`。`{ law_name: "日本国憲法", article: "前文", paragraph: 2 }` は `INVALID_ARGUMENT`（v0.21.2 では、`{ law_name: "日本国憲法", article: "前文" }` は `INVALID_ARTICLE_NUM` だった。2026-12-14 21:59 JST に houki-egov-dev で確かめた。#132）。
+
+### SPEC-EGOV-GET-LAW-045 `suppl_index` と `appendix` で、附則の別表・様式・付録を 1 つ返す
+
+tools/list の inputSchema の `appendix` は `type: "integer"`、`minimum: 1` を持つ（SPEC-EGOV-COMMON-ERRORS-023。0・負の数・小数は `INVALID_ARGUMENT`）。`suppl_index` と `appendix` を渡すと、その番号の附則の中の、その番号の別表・様式・付録を 1 つ返す。番号は `get_toc` の `suppl_provisions[].appendices[].index`（SPEC-EGOV-GET-TOC-032）と同じで、`search_fulltext` の `article_num: "附則(<n>) 別表(<m>)"` の `<n>` を `suppl_index` に、`<m>` を `appendix` に渡す。
+
+- markdown の 1 行目は `# <法令名> 附則(<n>) 別表(<m>)`。2 行目に `附則(<n>) <改正法の法令番号、または 制定時><抄なら（抄）>`（SPEC-EGOV-GET-LAW-043 と同じ文）、3 行目に `<題><関係する条の表記>`（例: `附則別表（附則第二条関係）`）を置き、その後に本文を置く。様式と付録も、1 行目は `別表(<m>)` と書く（種類は 3 行目の題で分かる）
+- 本文の表は Markdown の表にする（SPEC-EGOV-GET-LAW-016 と同じ書き方）。表でない字は、要素ごとに 1 行にする。図は字にしない。本文に字が 1 つも無いとき（図だけの様式）は、本文の代わりに `（この様式は図だけです。図は list_attachments で探せます）` の 1 行を置く
+- json の `data` は、`article_num: null`、`node` がその要素のノード（`tag` は `SupplProvisionAppdxTable` / `SupplProvisionAppdxStyle` / `SupplProvisionAppdx`）、`suppl_index: <n>`、`appendix: <m>`、`paragraph_num: null`、`item_num: null`。`appendix` を渡さないときの `data.appendix` は `null`（キーは常に置く）
+- `appendix` を渡して `suppl_index` を渡さないときは、法令を取らずに `INVALID_ARGUMENT`（`error: "appendix を渡すときは suppl_index も渡してください"`、`hint: "appendix で取れるのは附則の別表・様式・付録です。本則の別表はこのツールでは取れません"`）
+- `appendix` と一緒に `article`・`paragraph`・`item` のどれかを渡すと、法令を取らずに `INVALID_ARGUMENT`（`error: "appendix を渡すときは article・paragraph・item を渡せません"`）
+- その番号の附則が無いときは `RANGE_NOT_FOUND`（SPEC-EGOV-GET-LAW-043 と同じ）
+- その附則にその番号の別表・様式・付録が無いときは `ARTICLE_NOT_FOUND`（`error: "条文が見つかりません: 附則(<n>) 別表(<m>)"`）。`hint` は、その附則に別表類が 1 件以上あれば `附則(<n>) の別表・様式・付録は <件数> 件です（appendix は 1〜<件数>）`、無ければ `附則(<n>) に別表・様式・付録はありません`。`next_actions` に `{ action: "get_law_range", example: { law_name, suppl_index: <n> } }` を入れる
+- `format` が `toc` のときは、`appendix` を使わない（SPEC-EGOV-GET-LAW-033）
+- `suppl_index` だけを渡したときの `INVALID_ARGUMENT`（SPEC-EGOV-GET-LAW-043）は、`appendix` も渡さないときのもので、変わらない
+
+例（XML は 2026-12-14 JST に e-Gov 法令 API で確かめた。応答は見込み）: `{ law_name: "運輸事業の振興の助成に関する法律施行規則", suppl_index: 1, appendix: 1 }` の `markdown` は、1 行目が `# 運輸事業の振興の助成に関する法律施行規則 附則(1) 別表(1)`、2 行目が `附則(1) 制定時`、3 行目が `附則別表（附則第二条関係）` で、その後の表に `| 営業用バスの標準軽油使用量 | １３，３２０リットル |` の行がある。同じ引数に `format: "json"` を足すと、`data.node.tag` は `"SupplProvisionAppdxTable"`、`data.suppl_index` は `1`、`data.appendix` は `1`。`{ …, suppl_index: 1, appendix: 2 }` は `ARTICLE_NOT_FOUND` で、`hint` は `附則(1) の別表・様式・付録は 1 件です（appendix は 1〜1）`。`{ …, suppl_index: 2, appendix: 1 }` は `ARTICLE_NOT_FOUND` で、`hint` は `附則(2) に別表・様式・付録はありません`。`{ …, appendix: 1 }` は `INVALID_ARGUMENT`（v0.21.2 では `appendix` は inputSchema に無く、附則の別表を返すツールが無かった。#132）。
+
+### SPEC-EGOV-GET-LAW-046 目次を返すとき、前文がある法令は最初に `- 前文` の行を置く
+
+目次を返すとき（SPEC-EGOV-GET-LAW-017）、法令に前文があれば、目次の最初に `- 前文` の 1 行を置く。置く位置は `get_toc`（SPEC-EGOV-GET-TOC-031）と同じで、`## 本則` の節があるときはその見出しの前、無いときは本則の箇条書きの前。前文が無い法令では、この行を置かない。
+
+例: `{ law_name: "日本国憲法" }`（目次）の `markdown` は、`# 日本国憲法 — 目次` の次の箇条書きが `- 前文` で始まる。`{ law_name: "民法" }` の目次に `- 前文` の行は無い（v0.21.2 までは、日本国憲法の目次は第一章から始まっていた。#132）。
+
 ## できないこと
 
 - 編・章・節や附則 1 本をまとめて取ること（`get_law_range`）
@@ -404,6 +440,8 @@ tools/list の inputSchema の `suppl_index` は `type: "integer"`、`minimum: 1
 - 通達・判例など e-Gov 以外の資料を返すこと（`OUT_OF_SCOPE` を返す）
 - 条文に解釈や判断を加えること
 - ルビの読みと傍点を文字列で返すこと（SPEC-EGOV-COMMON-LAW-TEXT-001。読みは `get_law` の `format: "json"` の木で見る）
+- 本則の別表・別記・別図・様式・書式・付録を返すこと（appendix は suppl_index と一緒のときだけ受け付ける。SPEC-EGOV-GET-LAW-045）
+- 前文の段落を 1 つだけ返すこと（前文は全体を返す。SPEC-EGOV-GET-LAW-044）
 
 ## 未決
 

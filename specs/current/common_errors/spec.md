@@ -70,7 +70,7 @@ pr: 50
 | `UNKNOWN_TOOL`                                                                       | 存在しないツール名を呼んだ（呼び出し側の誤り）                                              |
 | `OUT_OF_SCOPE`                                                                       | このサーバーの管轄でない資料を求めた（通達名など。別の MCP サーバーで取る）                 |
 | `LAW_NOT_FOUND`                                                                      | 法令が見つからない。法令名の検索が成功して題名の完全一致が無かった（0 件、または部分一致だけ。SPEC-EGOV-COMMON-ERRORS-032）か、law_id を決めた後に e-Gov が 404 を返した（SPEC-EGOV-COMMON-ERRORS-033）。検索が通信の失敗で終わったときは `SOURCE_*` |
-| `ARTICLE_NOT_FOUND`                                                                  | 法令はあるが、求めた条・項・号が無い                                                        |
+| `ARTICLE_NOT_FOUND`                                                                  | 法令はあるが、求めた条・項・号（前文、附則の別表・様式・付録を含む）が無い                                                        |
 | `RANGE_NOT_FOUND`                                                                    | 求めた編・章・節、または附則の番号が無い                                                    |
 | `ATTACHMENT_NOT_FOUND`                                                               | 求めた添付ファイルが無い                                                                    |
 | `SOURCE_API_ERROR` / `SOURCE_TIMEOUT` / `SOURCE_RATE_LIMITED` / `SOURCE_UNAVAILABLE` | e-Gov との通信が失敗した: HTTP エラー（5xx は再試行できる、429 以外の 4xx は再試行できない）/ 応答の時間切れ / 429 / 接続できない（DNS の失敗・接続拒否・接続の切断） |

@@ -9,7 +9,7 @@ targets: [get_toc, get_law, get_law_range, common_errors]
 
 - 対象: `specs/current/get_toc/spec.md`、`specs/current/get_law/spec.md`、`specs/current/get_law_range/spec.md`、`specs/current/common_errors/spec.md`（ID の無い表の 1 行）
 - 実装の変更の補足: 下の「実装の変更」
-- 状態: 草案（「人が判断すること」は 2026-12-16 JST に決定を反映済み。承認待ち）
+- 状態: 取り込み済み（v0.22.0）
 - 起こした日: 2026-12-14（JST）
 - 起こした役: Spec Steward
 - 対象 Issue: houki-egov-mcp #132（前文と附則の別表が全文検索の DB に入っておらず、`search_fulltext` で当たらない）の、条文を取るツールの部分
