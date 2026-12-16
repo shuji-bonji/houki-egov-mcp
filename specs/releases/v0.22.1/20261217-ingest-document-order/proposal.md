@@ -9,7 +9,7 @@ targets: [cli_bulk_download, search_fulltext]
 
 - 対象: `specs/current/cli_bulk_download/spec.md`、`specs/current/search_fulltext/spec.md`（例の数字だけ）
 - 実装の変更の補足: 下の「実装の変更」
-- 状態: 草案（「人が判断すること」は 2026-12-17 JST に決定を反映済み。承認待ち）
+- 状態: 取り込み済み（v0.22.1）
 - 起こした日: 2026-12-17（JST）
 - 起こした役: Spec Steward
 - 対象 Issue: houki-egov-mcp #134（取り込みで、号・表・引用の表が交互に並ぶ箇所の本文の並びが XML と違う）

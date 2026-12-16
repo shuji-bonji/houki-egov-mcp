@@ -8,7 +8,7 @@ pr: 50
 
 - 版: current
 - 起こした元: v0.15.1 の `src/cli/index.ts`、`src/config.ts`、`src/services/bulk/zip-fetcher.ts`、`src/services/bulk/csv-parser.ts`、`src/services/bulk/xml-parser.ts`、`src/services/bulk/ingester.ts`、`src/cli/index.test.ts`、`src/services/bulk/zip-fetcher.test.ts`、`src/services/bulk/csv-parser.test.ts`、`src/services/bulk/xml-parser.test.ts`、`src/services/bulk/ingester.test.ts`
-- 関連する Issue: houki-egov-mcp #21（同じ法令の現行の版を 1 つにする変更は、#21 の `--sync` と同じ 0.8.0 で入った）、houki-egov-mcp #58・#59・#60（0.19.0）、houki-egov-mcp #101（0.19.0）、houki-egov-mcp #107（0.19.1）、houki-egov-mcp #108（0.20.0）、houki-egov-mcp #124（0.21.1）、houki-egov-mcp #132・#133（0.22.0）
+- 関連する Issue: houki-egov-mcp #21（同じ法令の現行の版を 1 つにする変更は、#21 の `--sync` と同じ 0.8.0 で入った）、houki-egov-mcp #58・#59・#60（0.19.0）、houki-egov-mcp #101（0.19.0）、houki-egov-mcp #107（0.19.1）、houki-egov-mcp #108（0.20.0）、houki-egov-mcp #124（0.21.1）、houki-egov-mcp #132・#133（0.22.0）、houki-egov-mcp #134（0.22.1）
 
 この文書は「このコマンドは何をするか」を書きます。どう実装しているか（関数名・テーブル名）は書きません。
 
@@ -55,7 +55,7 @@ flowchart TD
   K2 -- いいえ --> L["unchanged として数え、書き換えない（014）"]
   K2 -- はい --> L2["unchanged として数え、状態だけを現行にする。現行の版を 1 つにそろえる（031・016）"]
   L2 --> N
-  K -- 違う・初めて --> M["法令と条の本文を入れる（011・012・013・036・037・038）。現行の版を 1 つにそろえる（016）"]
+  K -- 違う・初めて --> M["法令と条の本文を入れる（011・012・013・036・037・038・040）。現行の版を 1 つにそろえる（016）"]
   M --> N["全件の取り込みでは同期の状態と取り込みの版を書く（017・039）。by-date では書かない（018）。途中の件数を表示する（019）"]
   L --> N
   J --> N
@@ -465,6 +465,32 @@ e-Gov の全件の zip（2026-12-14 JST）では、別記の書式が 1,092（5,
 
 例: 0.21.2 で作った DB（記録が無い）に、0.22.0 の `--bulk-download-everything` を実行すると、全件が入れ直され、記録は `4` になる。その DB に 0.22.0 の `--sync` を実行しても、記録は `4` のまま。0.21.2 で作った DB に 0.22.0 の `--sync` だけを実行しても、記録は無いまま（v0.21.2 までは、取り込みの版を DB に記録していなかった。#133）。
 
+### SPEC-EGOV-CLI-BULK-DOWNLOAD-040 本文の字を、XML に書かれた順に並べる
+
+取り込む行（条、段落だけの本則、前文、条の無い附則、別表・別記・別図・様式・書式・付録、附則の別表・様式・付録）の本文（`body_raw`。検索用の `body` も同じ順）は、その行のもとの要素の中の字を、XML に書かれた順に並べたものにする。
+
+- 同じ親の下に種類の違う要素（号 `Item`・細分 `Subitem<n>`・一覧 `List`・表 `TableStruct`・図 `FigStruct`・様式 `StyleStruct` など）が交互に並んでいても、要素の種類ごとにまとめず、XML に書かれた順に並べる
+- 文（`Sentence`）の途中にある引用（`QuoteStruct`。改正規定が引用する表や図）の字は、文の中の、XML に書かれた位置に置く。引用の前後に改行や空白を足さない
+- 1 つの要素の中で、字と子の要素が交互に並ぶとき（文の途中の引用など）も、字を要素の後ろへ回さず、XML に書かれた位置に置く
+- 次のことは今までどおりで、この仕様では変えない
+  - 改行を入れる位置（条の項ごと、前文と段落だけの本則と条の無い附則の段落ごと。SPEC-EGOV-CLI-BULK-DOWNLOAD-012・027・036）
+  - 本文から除く字（条の見出し `ArticleCaption`・条の番号 `ArticleTitle`、別表類の題）
+  - 表の欄と欄の間に区切りを入れないこと
+  - ルビ・上付き・下付き・数式の字の扱い（SPEC-EGOV-CLI-BULK-DOWNLOAD-034・035）
+  - 行の番号の振り方（本則の別表類は SPEC-EGOV-CLI-BULK-DOWNLOAD-012・038、附則の別表類は SPEC-EGOV-CLI-BULK-DOWNLOAD-037 の、種類の順の通し番号）
+- 字の並びのほかは変えない。並びの違いが無い行の本文は、0.22.0 の取り込みと 1 字も変わらない（空白と改行も同じ）。並びの違いがある行も、字の数と字の集まりは変わらない
+
+この仕様を入れると、取り込みの版を 4 から 5 に上げる（SPEC-EGOV-CLI-BULK-DOWNLOAD-014・039）。0.22.0 までに作った DB は、`--bulk-download-everything` をやり直すまで前の並びのまま残り、`search_fulltext` は入れ直しを案内する（SPEC-EGOV-SEARCH-FULLTEXT-045）。
+
+例（説明用の XML。行は XML から組み立てた見込み）:
+
+| XML の中 | 0.22.0 までの本文 | 0.22.1 の本文 |
+| --- | --- | --- |
+| 別表（`AppdxTable`）のすぐ下に、`<Item>一　甲</Item>`・`<TableStruct>表Ａ</TableStruct>`・`<Item>二　乙</Item>`・`<TableStruct>表Ｂ</TableStruct>` の順 | `一　甲二　乙表Ａ表Ｂ` | `一　甲表Ａ二　乙表Ｂ` |
+| 文が `第二条中「`・`<QuoteStruct>表Ｃ</QuoteStruct>`・`」を削る。` の順 | `表Ｃ第二条中「」を削る。` | `第二条中「表Ｃ」を削る。` |
+
+e-Gov の全件の zip（2026-12-14 JST、XML 10,315 本）を 0.21.2 の取り込みで読むと、1,150,917 行のうち 517 行で、字の並びが XML と違った（条 370 行・77 法令、別表 62 行・20 法令、条の無い附則 85 行・35 法令）。原因は、文の途中の引用が 435 行、号・一覧・表・図・様式が交互に並ぶ箇所が 82 行だった（#134）。該当する行の例は、法令 ID `347AC0000000057` の別表第四の二・別表第六、`332M50000040015` の附則（昭和四二年五月三一日大蔵省令第二七号）、`347M50002000034` の第二百十三条の二。
+
 ## できないこと
 
 - 途中から取得を再開すること（e-Gov が範囲指定に応じないため、失敗したら最初から取り直す）
@@ -476,9 +502,9 @@ e-Gov の全件の zip（2026-12-14 JST）では、別記の書式が 1,092（5,
 - 振り仮名（読み）と傍点を取り込むこと、読みで条を探すこと（SPEC-EGOV-CLI-BULK-DOWNLOAD-034。読みと傍点は捨てる）
 - 上付き・下付きの字、読みでも傍点でもないルビの字を、本体の字と見分けること（SPEC-EGOV-CLI-BULK-DOWNLOAD-034・035。印を付けずに並べるので、`一<Rt>三</Rt>` は `一三` になる）
 - 数式（ArithFormula）の中に文・一覧・表（Sentence・List・QuoteStruct）が入っているとき、その字を文の中の元の位置に置くこと（SPEC-EGOV-CLI-BULK-DOWNLOAD-035 は、中が字・上付き・下付き・図だけの数式を扱う）
-- 号・表・引用された表（QuoteStruct）が交互に並ぶ箇所で、本文の字を XML と同じ順に並べること（同じ親の下の要素を種類ごとにまとめて読むため。字は全部入る。2026-12-14 の全件の zip で 517 行。houki-egov-mcp #134）
 - 図（Fig）の中身を字にすること（書式・様式の多くは図だけで、題だけの行になる。SPEC-EGOV-CLI-BULK-DOWNLOAD-037・038）
 - 附則の別表・様式・付録に、XML に書かれた順で番号を振ること（SPEC-EGOV-CLI-BULK-DOWNLOAD-037。別表 → 様式 → 付録の順に振る）
+- 表（TableStruct）の欄と欄、行と行の間に区切りを入れること（欄の字は区切らずにつなぐ。SPEC-EGOV-CLI-BULK-DOWNLOAD-040）
 
 ## 未決
 

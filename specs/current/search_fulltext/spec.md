@@ -8,7 +8,7 @@ pr: 50
 
 - 版: current
 - 起こした元: v0.15.1 の `src/tools/handlers.ts`（`handleSearchFulltext`）、`src/tools/definitions.ts`、`src/services/law-search.ts`、`src/services/relevance-scoring.ts`、`src/services/freshness.ts`、`src/constants.ts`、`src/tools/handlers.test.ts`、`src/services/law-search.test.ts`、`src/services/relevance-scoring.test.ts`、`src/services/freshness.test.ts`、`src/test-helpers/law-db-fixture.ts`
-- 関連する Issue: houki-egov-mcp #23（2 文字の語の扱いと `scan_body`）、houki-egov-mcp #108・#110（0.20.0）、houki-egov-mcp #132・#133（0.22.0）
+- 関連する Issue: houki-egov-mcp #23（2 文字の語の扱いと `scan_body`）、houki-egov-mcp #108・#110（0.20.0）、houki-egov-mcp #132・#133（0.22.0）、houki-egov-mcp #134（0.22.1）
 
 この文書は「このツールは何をするか」を書きます。どう実装しているか（関数名・テーブル名）は書きません。
 
@@ -76,7 +76,7 @@ flowchart TD
 | `ingest`                                           | DB の取り込みの版（SPEC-EGOV-SEARCH-FULLTEXT-045）                          |
 | `note` / `next_actions`                            | 取り込みが古い DB を引いたときだけ付く（SPEC-EGOV-SEARCH-FULLTEXT-045）     |
 
-例: 消費税法の第30条と第30条の2に「適格請求書」がある DB で `{ keyword: "適格請求書" }` を渡すと、`source: "bulk"`、`count: 2`、`hits[0].law_title: "消費税法"` を返す。0.22.0 の `--bulk-download-everything` で作った DB なら、`ingest` は `{ db_version: 4, current_version: 4, outdated: false }` で、`note` と `next_actions` のキーは無い（v0.21.2 までは `ingest` のキーが無かった）。
+例: 消費税法の第30条と第30条の2に「適格請求書」がある DB で `{ keyword: "適格請求書" }` を渡すと、`source: "bulk"`、`count: 2`、`hits[0].law_title: "消費税法"` を返す。0.22.1 の `--bulk-download-everything` で作った DB なら、`ingest` は `{ db_version: 5, current_version: 5, outdated: false }` で、`note` と `next_actions` のキーは無い（v0.21.2 までは `ingest` のキーが無かった。0.22.0 では、0.22.0 で作った DB が `{ db_version: 4, current_version: 4, outdated: false }` だった）。
 
 ### SPEC-EGOV-SEARCH-FULLTEXT-002 ローカル DB に条が無いときは search_law に切り替える
 
@@ -430,7 +430,7 @@ DB を引かずに `search_law` に切り替えたとき（SPEC-EGOV-SEARCH-FULL
 | フィールド | 内容 |
 | --- | --- |
 | `ingest.db_version` | DB に記録された取り込みの版（整数。SPEC-EGOV-DB-SCHEMA-030）。記録が無いとき、記録が整数として読めないときは `null` |
-| `ingest.current_version` | この houki-egov-mcp の取り込みの版（0.22.0 は 4。SPEC-EGOV-CLI-BULK-DOWNLOAD-039） |
+| `ingest.current_version` | この houki-egov-mcp の取り込みの版（0.22.0 は 4、0.22.1 は 5。SPEC-EGOV-CLI-BULK-DOWNLOAD-039・040） |
 | `ingest.outdated` | `db_version` が `null` か、`current_version` より小さいとき `true`。それ以外は `false` |
 
 `ingest.outdated` が `true` のときは、DB を引いた結果（`hits` など）を今までどおり返したうえで、応答に次の 2 つを足す。`search_law` には切り替えない（`source` は `bulk` のまま）。
@@ -446,10 +446,11 @@ DB を引かずに `search_law` に切り替えたとき（SPEC-EGOV-SEARCH-FULL
 
 例（ホームディレクトリが `/Users/bonji`、環境変数を付けずに起動）:
 
-- 0.21.2 で作った DB（取り込みの版の記録が無い）で `{ keyword: "民法 不法行為" }` を呼ぶと、`source: "bulk"`、`hits` は今までどおり、`ingest` は `{ db_version: null, current_version: 4, outdated: true }`、`note` は ``このローカル DB (~/.cache/houki-egov-mcp/laws.db) は、houki-egov-mcp を更新する前に取り込んだものです。`` で始まり `npx -y @shuji-bonji/houki-egov-mcp@latest --bulk-download-everything` を含む、`next_actions[0].action` は `bulk_download_everything`、`next_actions[0].example.command` は `npx -y @shuji-bonji/houki-egov-mcp@latest --bulk-download-everything`
+- 0.21.2 で作った DB（取り込みの版の記録が無い）で `{ keyword: "民法 不法行為" }` を呼ぶと、`source: "bulk"`、`hits` は今までどおり、`ingest` は `{ db_version: null, current_version: 5, outdated: true }`、`note` は ``このローカル DB (~/.cache/houki-egov-mcp/laws.db) は、houki-egov-mcp を更新する前に取り込んだものです。`` で始まり `npx -y @shuji-bonji/houki-egov-mcp@latest --bulk-download-everything` を含む、`next_actions[0].action` は `bulk_download_everything`、`next_actions[0].example.command` は `npx -y @shuji-bonji/houki-egov-mcp@latest --bulk-download-everything`
 - 同じ DB で `{ keyword: "営業用バスの標準軽油使用量" }`（附則別表の中の語）を呼ぶと、`count: 0` で、`ingest`・`note`・`next_actions` は上と同じ
-- 0.22.0 の `--bulk-download-everything` で入れ直した DB では、`ingest` は `{ db_version: 4, current_version: 4, outdated: false }` で、`note` と `next_actions` のキーは無い
-- 記録が `5` の DB（取り込みの版が 5 の houki-egov-mcp で作った DB）を 0.22.0 で引くと、`ingest` は `{ db_version: 5, current_version: 4, outdated: false }` で、`note` と `next_actions` のキーは無い
+- 0.22.0 の `--bulk-download-everything` で作った DB（記録が `4`）を 0.22.1 で引くと、`ingest` は `{ db_version: 4, current_version: 5, outdated: true }` で、`note` と `next_actions` は上と同じ
+- 0.22.1 の `--bulk-download-everything` で入れ直した DB では、`ingest` は `{ db_version: 5, current_version: 5, outdated: false }` で、`note` と `next_actions` のキーは無い
+- 記録が `6` の DB（取り込みの版が 6 の houki-egov-mcp で作った DB）を 0.22.1 で引くと、`ingest` は `{ db_version: 6, current_version: 5, outdated: false }` で、`note` と `next_actions` のキーは無い
 
 v0.21.2 までは、取り込みのしかたが変わる前に作った DB を引いても、応答に何も出なかった。0.21.0 以前に作った DB を 0.21.1・0.21.2 で引くと、`{ keyword: "民法 心裡留保" }` が当たらない理由を応答から知ることができなかった（#124・#133）。
 
