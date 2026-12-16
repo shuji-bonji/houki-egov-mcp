@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initSchema } from '../../db/schema.js';
 import { ingestZip } from '../../services/bulk/ingester.js';
 import { createMemoryZip } from '../../services/bulk/zip-reader.js';
+import { CURRENT_INGEST_VERSION } from '../../test-helpers/ingest-preamble-appendix-fixture.js';
 
 const require = createRequire(import.meta.url);
 const pkg = require('../../../package.json') as { name: string; version: string };
@@ -110,7 +111,9 @@ async function seedDb(
     initSchema(db);
     // 0.22.0 の --bulk-download-everything で作った DB と同じく、取り込みの版の記録を置く
     // （無いと SPEC-EGOV-CLI-STATUS-015 の [WARN] が出る。差分 20261214-ingest-preamble-appendix）
-    db.prepare("INSERT INTO schema_meta (key, value) VALUES ('ingest_version', '4')").run();
+    db.prepare("INSERT INTO schema_meta (key, value) VALUES ('ingest_version', ?)").run(
+      String(CURRENT_INGEST_VERSION)
+    );
     await ingestZip({
       db,
       zip: createMemoryZip([

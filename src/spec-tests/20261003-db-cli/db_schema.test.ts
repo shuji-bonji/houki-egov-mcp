@@ -23,6 +23,7 @@ import {
   withDb,
   ZIP_YOKIN,
 } from '../../test-helpers/cli-db-harness.js';
+import { CURRENT_INGEST_VERSION } from '../../test-helpers/ingest-preamble-appendix-fixture.js';
 
 let env: TestEnv;
 let out: Output;
@@ -62,9 +63,9 @@ describe('DB を作る（--bulk-download-everything）', () => {
     stubEgov({ full: ZIP_YOKIN });
     expect(await bulkEverything()).toBe(0);
     withDb(dbPath, (db) => {
-      // 0.22.0 からは、全件の取り込みの後に取り込みの版（ingest_version）の行も入る（SPEC-EGOV-DB-SCHEMA-030）
+      // 0.22.0 からは、全件の取り込みの後に今の取り込みの版（ingest_version。0.22.0 は 4、0.22.1 は 5）の行も入る（SPEC-EGOV-DB-SCHEMA-030）
       expect(db.prepare('SELECT key, value FROM schema_meta ORDER BY key').all()).toEqual([
-        { key: 'ingest_version', value: '4' },
+        { key: 'ingest_version', value: String(CURRENT_INGEST_VERSION) },
         { key: 'schema_version', value: '3' },
       ]);
     });
@@ -165,9 +166,9 @@ describe('版 1・2 の DB の作り直し', () => {
     stubEgov({ full: ZIP_YOKIN });
     expect(await bulkEverything()).toBe(0);
     withDb(dbPath, (db) => {
-      // 0.22.0 からは、全件の取り込みの後に取り込みの版（ingest_version）の行も入る（SPEC-EGOV-DB-SCHEMA-030）
+      // 0.22.0 からは、全件の取り込みの後に今の取り込みの版（ingest_version。0.22.0 は 4、0.22.1 は 5）の行も入る（SPEC-EGOV-DB-SCHEMA-030）
       expect(db.prepare('SELECT key, value FROM schema_meta ORDER BY key').all()).toEqual([
-        { key: 'ingest_version', value: '4' },
+        { key: 'ingest_version', value: String(CURRENT_INGEST_VERSION) },
         { key: 'schema_version', value: '3' },
       ]);
       expect(db.prepare('SELECT law_id FROM laws').all()).toEqual([{ law_id: '346AC0000000034' }]);

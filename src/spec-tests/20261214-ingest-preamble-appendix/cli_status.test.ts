@@ -23,6 +23,7 @@ import {
   type TestEnv,
 } from '../../test-helpers/cli-db-harness.js';
 import {
+  CURRENT_INGEST_VERSION,
   everythingCommand,
   reingestWarnLine,
   schemaMetaOf,
@@ -115,13 +116,20 @@ describe('SPEC-EGOV-CLI-STATUS-015 houki-egov-mcp を更新する前に取り込
     expect(lines(out.stdout)).toContain(reingestWarnLine(everythingCommand(dbPath)));
   });
 
-  it('SPEC-EGOV-CLI-STATUS-015 記録が今の版と同じ（4）DB と、今の版より大きい（5）DB では出さない', async () => {
+  it('SPEC-EGOV-CLI-STATUS-015 記録が 4 の DB（0.22.0 で作った DB）は、0.22.1 では今の版より小さいので出す', async () => {
     await seedLawsDb(dbPath, '4', '2026-12-16');
+    const r = await runCliWith(['--status']);
+    expect(r.exitCode).toBe(0);
+    expect(lines(out.stdout)).toContain(reingestWarnLine(everythingCommand(dbPath)));
+  });
+
+  it('SPEC-EGOV-CLI-STATUS-015 記録が今の版と同じ DB と、今の版より大きい DB では出さない', async () => {
+    await seedLawsDb(dbPath, String(CURRENT_INGEST_VERSION), '2026-12-16');
     expect((await runCliWith(['--status'])).exitCode).toBe(0);
     expect(hasReingestWarn(lines(out.stdout))).toBe(false);
 
     out.stdout.length = 0;
-    setIngestVersion(dbPath, '5');
+    setIngestVersion(dbPath, String(CURRENT_INGEST_VERSION + 1));
     expect((await runCliWith(['--status'])).exitCode).toBe(0);
     expect(hasReingestWarn(lines(out.stdout))).toBe(false);
   });

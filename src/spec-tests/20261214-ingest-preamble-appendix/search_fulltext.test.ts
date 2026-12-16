@@ -5,6 +5,8 @@
  * - MODIFIED: SPEC-EGOV-SEARCH-FULLTEXT-001（応答に ingest・note・next_actions）・004（前文と附則の別表の条番号の表示）
  * - ADDED: SPEC-EGOV-SEARCH-FULLTEXT-045（取り込みが古い DB を引いたときの入れ直しの案内）
  *
+ * 001・045 の例の取り込みの版の数字は、差分 20261217-ingest-document-order の MODIFIED（0.22.1 の値。4 → 5）に合わせた。
+ *
  * DB の場所は環境変数で決め、vi.resetModules() の後にハンドラーを読み込む。HOME は一時ディレクトリの下
  * （<root>/home）にし、利用者の ~/.cache には触れない。e-Gov の法令検索（search_law への切り替え先）は
  * fetch を差し替えて 0 件を返す。
@@ -163,7 +165,7 @@ describe('SPEC-EGOV-SEARCH-FULLTEXT-004 前文と附則の別表の条番号の�
 });
 
 describe('SPEC-EGOV-SEARCH-FULLTEXT-001 応答のフィールド', () => {
-  it('SPEC-EGOV-SEARCH-FULLTEXT-001 0.22.0 の --bulk-download-everything で作った DB では ingest が { db_version: 4, current_version: 4, outdated: false } で、note と next_actions のキーは無い', async () => {
+  it('SPEC-EGOV-SEARCH-FULLTEXT-001 0.22.1 の --bulk-download-everything で作った DB では ingest が { db_version: 5, current_version: 5, outdated: false } で、note と next_actions のキーは無い', async () => {
     await bulkEverythingToDefault();
     const r = await search('正当に選挙された国会における代表者');
     expect(r).toMatchObject({
@@ -173,7 +175,7 @@ describe('SPEC-EGOV-SEARCH-FULLTEXT-001 応答のフィールド', () => {
     expect(r.count).toBe(r.hits.length);
     expect(r).toHaveProperty('freshness');
     expect(r).toHaveProperty('filters');
-    expect(r.ingest).toEqual({ db_version: 4, current_version: 4, outdated: false });
+    expect(r.ingest).toEqual({ db_version: 5, current_version: 5, outdated: false });
     expect(r).not.toHaveProperty('note');
     expect(r).not.toHaveProperty('next_actions');
   });
@@ -263,18 +265,28 @@ describe('SPEC-EGOV-SEARCH-FULLTEXT-045 houki-egov-mcp を更新する前に取�
     expect(r.note).toBe(reingestNote(DEFAULT_SHOWN_PATH, command));
   });
 
-  it('SPEC-EGOV-SEARCH-FULLTEXT-045 記録が 4 の DB は outdated false で、note と next_actions のキーを置かない', async () => {
+  it('SPEC-EGOV-SEARCH-FULLTEXT-045 記録が 4 の DB（0.22.0 で作った DB）を 0.22.1 で引くと、db_version 4・current_version 5・outdated true で、同じ案内を返す', async () => {
     await seedLawsDb(defaultDb(), '4');
     const r = await search('預金者');
-    expect(r.ingest).toEqual({ db_version: 4, current_version: 4, outdated: false });
+    expect(r.source).toBe('bulk');
+    expect(r.count).toBeGreaterThan(0);
+    expect(r.ingest).toEqual({ db_version: 4, current_version: 5, outdated: true });
+    expect(r.note).toBe(reingestNote(DEFAULT_SHOWN_PATH, command));
+    expect(r.next_actions).toEqual(reingestNextActions(command));
+  });
+
+  it('SPEC-EGOV-SEARCH-FULLTEXT-045 記録が 5 の DB（0.22.1 で入れ直した DB）は outdated false で、note と next_actions のキーを置かない', async () => {
+    await seedLawsDb(defaultDb(), '5');
+    const r = await search('預金者');
+    expect(r.ingest).toEqual({ db_version: 5, current_version: 5, outdated: false });
     expect(r).not.toHaveProperty('note');
     expect(r).not.toHaveProperty('next_actions');
   });
 
-  it('SPEC-EGOV-SEARCH-FULLTEXT-045 記録が 5 の DB（新しい houki-egov-mcp で作った DB）は outdated false で、note と next_actions のキーを置かない', async () => {
-    await seedLawsDb(defaultDb(), '5');
+  it('SPEC-EGOV-SEARCH-FULLTEXT-045 記録が 6 の DB（取り込みの版が 6 の houki-egov-mcp で作った DB）は outdated false で、note と next_actions のキーを置かない', async () => {
+    await seedLawsDb(defaultDb(), '6');
     const r = await search('預金者');
-    expect(r.ingest).toEqual({ db_version: 5, current_version: 4, outdated: false });
+    expect(r.ingest).toEqual({ db_version: 6, current_version: 5, outdated: false });
     expect(r).not.toHaveProperty('note');
     expect(r).not.toHaveProperty('next_actions');
   });

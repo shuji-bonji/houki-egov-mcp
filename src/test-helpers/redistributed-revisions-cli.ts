@@ -9,6 +9,7 @@ import type DatabaseT from 'better-sqlite3';
 import Database from 'better-sqlite3';
 import { initSchema } from '../db/schema.js';
 import { ingestZip } from '../services/bulk/ingester.js';
+import { CURRENT_INGEST_VERSION } from './ingest-preamble-appendix-fixture.js';
 import { type IshiEntries, ishiMemoryZip } from './redistributed-revisions-fixture.js';
 
 /** SPEC-EGOV-CLI-SYNC-020 と SPEC-EGOV-CLI-BULK-DOWNLOAD-032 の行 */
@@ -65,7 +66,9 @@ export async function seedDb(
     initSchema(db);
     // 0.22.0 の --bulk-download-everything で作った DB と同じく、取り込みの版の記録を置く
     // （無いと SPEC-EGOV-CLI-STATUS-015 の [WARN] が出る。差分 20261214-ingest-preamble-appendix）
-    db.prepare("INSERT INTO schema_meta (key, value) VALUES ('ingest_version', '4')").run();
+    db.prepare("INSERT INTO schema_meta (key, value) VALUES ('ingest_version', ?)").run(
+      String(CURRENT_INGEST_VERSION)
+    );
     for (const day of opts.days ?? []) {
       await ingestZip({
         db,

@@ -259,8 +259,11 @@ export function fullZip(): Buffer {
 
 // ---------- 入れ直しの案内（SPEC-EGOV-SEARCH-FULLTEXT-045、SPEC-EGOV-CLI-STATUS-015） ----------
 
-/** 0.22.0 の取り込みの版（SPEC-EGOV-CLI-BULK-DOWNLOAD-039） */
-export const CURRENT_INGEST_VERSION = 4;
+/**
+ * 今の取り込みの版（SPEC-EGOV-CLI-BULK-DOWNLOAD-039・040）。0.22.0 は 4、0.22.1 は 5。
+ * 「取り込みが今の版の DB」を用意するテストは、数字を直に書かずにこの値を使う。
+ */
+export const CURRENT_INGEST_VERSION = 5;
 
 export const NPX_EVERYTHING =
   'npx -y @shuji-bonji/houki-egov-mcp@latest --bulk-download-everything';

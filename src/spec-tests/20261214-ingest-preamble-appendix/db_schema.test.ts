@@ -24,7 +24,11 @@ import {
   XML_YOKIN,
   zipOf,
 } from '../../test-helpers/cli-db-harness.js';
-import { schemaMetaOf, seedLawsDb } from '../../test-helpers/ingest-preamble-appendix-fixture.js';
+import {
+  CURRENT_INGEST_VERSION,
+  schemaMetaOf,
+  seedLawsDb,
+} from '../../test-helpers/ingest-preamble-appendix-fixture.js';
 
 // biome-ignore lint/suspicious/noExplicitAny: 応答の形をテストで自由に辿るため
 type AnyObj = Record<string, any>;
@@ -49,11 +53,11 @@ afterEach(() => {
 });
 
 describe('SPEC-EGOV-DB-SCHEMA-030 schema_meta の ingest_version', () => {
-  it('SPEC-EGOV-DB-SCHEMA-030 --bulk-download-everything で作った DB の schema_meta は schema_version = 3 と ingest_version = 4 の 2 行', async () => {
+  it('SPEC-EGOV-DB-SCHEMA-030 --bulk-download-everything で作った DB の schema_meta は schema_version = 3 と ingest_version = 今の取り込みの版（0.22.1 は 5）の 2 行', async () => {
     stubEgov({ full: zipOf([CSV_YOKIN, REV_YOKIN, XML_YOKIN]) });
     expect((await runCliWith(['--bulk-download-everything'])).exitCode).toBe(0);
     expect(schemaMetaOf(dbPath)).toEqual([
-      { key: 'ingest_version', value: '4' },
+      { key: 'ingest_version', value: String(CURRENT_INGEST_VERSION) },
       { key: 'schema_version', value: '3' },
     ]);
   });

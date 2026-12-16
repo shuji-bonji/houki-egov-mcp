@@ -33,6 +33,7 @@ import {
 } from '../../test-helpers/cli-db-harness.js';
 import {
   CONSTITUTION_LAW_ID,
+  CURRENT_INGEST_VERSION,
   fullZip,
   ingestVersionOf,
   PREAMBLE_PARAGRAPHS,
@@ -371,22 +372,22 @@ describe('SPEC-EGOV-CLI-BULK-DOWNLOAD-039 全件の取り込みの後の取り�
   /** 法令 1 件の zip */
   const ZIP_ONE = zipOf([CSV_YOKIN, REV_YOKIN, XML_YOKIN]);
 
-  it('SPEC-EGOV-CLI-BULK-DOWNLOAD-039 --bulk-download-everything は、記録の無い DB（0.21.2 で作った DB）に取り込み終えると記録を 4 にする', async () => {
+  it('SPEC-EGOV-CLI-BULK-DOWNLOAD-039 --bulk-download-everything は、記録の無い DB（0.21.2 で作った DB）に取り込み終えると記録を今の取り込みの版（0.22.1 は 5）にする', async () => {
     await seedLawsDb(dbPath, null);
     expect(ingestVersionOf(dbPath)).toBeNull();
     expect(await bulkEverything(ZIP_ONE)).toBe(0);
-    expect(ingestVersionOf(dbPath)).toBe('4');
+    expect(ingestVersionOf(dbPath)).toBe(String(CURRENT_INGEST_VERSION));
   });
 
-  it('SPEC-EGOV-CLI-BULK-DOWNLOAD-039 DB の無い場所で --bulk-download-everything を実行しても、取り込み終えると記録は 4', async () => {
+  it('SPEC-EGOV-CLI-BULK-DOWNLOAD-039 DB の無い場所で --bulk-download-everything を実行しても、取り込み終えると記録は今の取り込みの版', async () => {
     expect(await bulkEverything(ZIP_ONE)).toBe(0);
-    expect(ingestVersionOf(dbPath)).toBe('4');
+    expect(ingestVersionOf(dbPath)).toBe(String(CURRENT_INGEST_VERSION));
   });
 
-  it('SPEC-EGOV-CLI-BULK-DOWNLOAD-039 記録が 3 の DB でも、取り込み終えると 4 に書き換える', async () => {
+  it('SPEC-EGOV-CLI-BULK-DOWNLOAD-039 記録が 3 の DB でも、取り込み終えると今の取り込みの版に書き換える', async () => {
     await seedLawsDb(dbPath, '3');
     expect(await bulkEverything(ZIP_ONE)).toBe(0);
-    expect(ingestVersionOf(dbPath)).toBe('4');
+    expect(ingestVersionOf(dbPath)).toBe(String(CURRENT_INGEST_VERSION));
   });
 
   it('SPEC-EGOV-CLI-BULK-DOWNLOAD-039 全件が unchanged でも記録する', async () => {
@@ -409,7 +410,7 @@ describe('SPEC-EGOV-CLI-BULK-DOWNLOAD-039 全件の取り込みの後の取り�
     );
     // 2 回目は unchanged（SPEC-EGOV-CLI-BULK-DOWNLOAD-014。取得日時も前回のまま）
     expect(after.fetched_at).toBe(before.fetched_at);
-    expect(ingestVersionOf(dbPath)).toBe('4');
+    expect(ingestVersionOf(dbPath)).toBe(String(CURRENT_INGEST_VERSION));
   });
 
   it('SPEC-EGOV-CLI-BULK-DOWNLOAD-039 failed が 1 件以上あっても記録する', async () => {
@@ -427,7 +428,7 @@ describe('SPEC-EGOV-CLI-BULK-DOWNLOAD-039 全件の取り込みの後の取り�
       (db) => (db.prepare('SELECT count(*) AS c FROM laws').get() as { c: number }).c
     );
     expect(laws).toBe(1);
-    expect(ingestVersionOf(dbPath)).toBe('4');
+    expect(ingestVersionOf(dbPath)).toBe(String(CURRENT_INGEST_VERSION));
   });
 
   it('SPEC-EGOV-CLI-BULK-DOWNLOAD-039 zip の取得に失敗して取り込みが最後まで進まなかったときは記録しない', async () => {
