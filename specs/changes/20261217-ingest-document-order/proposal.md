@@ -2,12 +2,12 @@
 approved:
 pr:
 implementation: required
-targets: [cli_bulk_download]
+targets: [cli_bulk_download, search_fulltext]
 ---
 
 # 変更: 取り込んだ本文の字を、XML に書かれた順に並べる（egov #134）
 
-- 対象: `specs/current/cli_bulk_download/spec.md`
+- 対象: `specs/current/cli_bulk_download/spec.md`、`specs/current/search_fulltext/spec.md`（例の数字だけ）
 - 実装の変更の補足: 下の「実装の変更」
 - 状態: 草案（「人が判断すること」に勧める案を書いた。承認待ち）
 - 起こした日: 2026-12-17（JST）
@@ -41,12 +41,12 @@ targets: [cli_bulk_download]
 | 種類 | 仕様 ID |
 | --- | --- |
 | ADDED | SPEC-EGOV-CLI-BULK-DOWNLOAD-040 |
-| MODIFIED | なし |
+| MODIFIED | SPEC-EGOV-SEARCH-FULLTEXT-001・045（例と表の中の取り込みの版の数字を 4 から 5 にする。振る舞いは変えない） |
 | REMOVED | なし |
 
-ADDED 1、MODIFIED 0、REMOVED 0。番号は、`specs/` と `src/` にある CLI-BULK-DOWNLOAD の最大の番号（039。0.22.0 の差分の中）の次にした（2026-12-17 JST に `grep` で確かめた。`npx spec-ids next` は、0.22.0 の差分が current に取り込まれる前は 036 を返すので使っていない）。
+ADDED 1、MODIFIED 2、REMOVED 0。番号は、`specs/` と `src/` にある CLI-BULK-DOWNLOAD の最大の番号（039。0.22.0 の差分の中）の次にした（2026-12-17 JST に `grep` で確かめた。`npx spec-ids next` は、0.22.0 の差分が current に取り込まれる前は 036 を返すので使っていない）。
 
-SEARCH-FULLTEXT-001・045 と CLI-BULK-DOWNLOAD-039 の例は「0.22.0 は 4」と書いてあり、0.22.1 の後も 0.22.0 についての記述として正しいので、書き換えない（下の「人が判断すること」5）。
+SEARCH-FULLTEXT-001・045 は、例の中に `current_version: 4` を書いていて、受入テスト（`src/spec-tests/20261214-ingest-preamble-appendix/search_fulltext.test.ts`）も同じ数字を直に書いている。取り込みの版を 5 にすると、この例とテストが今の振る舞いと合わなくなるので、例の数字を直す（下の「人が判断すること」5）。CLI-BULK-DOWNLOAD-039 の「0.22.0 は 4」と例は、0.22.1 の後も 0.22.0 についての記述として正しいので、書き換えない。
 
 ## 変わらない振る舞い
 
@@ -80,7 +80,9 @@ SEARCH-FULLTEXT-001・045 と CLI-BULK-DOWNLOAD-039 の例は「0.22.0 は 4」�
 - `src/services/bulk/xml-parser.ts`: 本文を作る部分を、文書の並びを保つ解析（fast-xml-parser の `preserveOrder: true`）の木から字を集める形に置き換える。行の切り出し（条・前文・附則・別表類）と、行の番号の振り方は変えない
 - `flattenInlineElements()`（ルビなどの囲みを外す前処理。SPEC-EGOV-CLI-BULK-DOWNLOAD-034・035）は残す。並びを保つ解析にしても、字の扱いの規則は同じ
 - `src/services/bulk/ingester.ts`: `INGEST_VERSION` を 5 にする。`src/test-helpers/ingest-preamble-appendix-fixture.ts` の `CURRENT_INGEST_VERSION` も 5 にする
-- 受入テスト: `src/spec-tests/20261217-ingest-document-order/` に、040 を書く。説明用の XML で、少なくとも (1) 別表のすぐ下の号と表の交互、(2) 項の中の号と表の交互、(3) 文の途中の引用、(4) 条の無い附則の段落の中の引用、(5) 並びの違いが無い条（0.22.0 と同じ本文）を確かめる。既存のテストの期待値は変えない
+- 受入テスト（Test Designer）: `src/spec-tests/20261217-ingest-document-order/` に、040 を書く。説明用の XML で、少なくとも (1) 別表のすぐ下の号と表の交互、(2) 項の中の号と表の交互、(3) 文の途中の引用、(4) 条の無い附則の段落の中の引用、(5) 並びの違いが無い条（0.22.0 と同じ本文）を確かめる。既存のテストの期待値は、次のものだけを直す
+  - SEARCH-FULLTEXT-001・045 の受入テスト（`src/spec-tests/20261214-ingest-preamble-appendix/search_fulltext.test.ts` の 166・176・269・277 行のあたり）を、MODIFIED の例の数字に合わせる
+  - 「取り込みが今の版の DB」を作るために `ingest_version` に `'4'` を直に入れているテストの準備（`src/spec-tests/untested-20260928/cli_status.test.ts`・`src/spec-tests/20261004-db-location/cli.test.ts`・`src/spec-tests/20261003-db-cli/cli_status.test.ts`・`src/test-helpers/redistributed-revisions-cli.ts`）を、`CURRENT_INGEST_VERSION` を使う形にする。直さないと、`--status` に `[WARN]` が出て、0.22.0 の実装 1 本目のときと同じように既存のテストが落ちる
 - 全件の確かめ: 0.22.0 と 0.22.1 の `parseLawXml` を全件の zip で比べ、(a) 行の数・番号・見出しが全部同じこと、(b) 本文が変わる行は、空白と改行を除いた字を XML の文書の並びで読んだ字と一致させたときに 0.22.0 では一致しなかった行だけであること、(c) 変わる行の字の集まりが変わらないこと、を確かめ、変わった行の数を houki-hub の `docs/notes` に残す（0.21.1 のときと同じ確かめ方。Issue には書かない）
 - 全件の解析の時間（VM で 46〜48 秒）を、置き換えの前後で測る
 
@@ -96,7 +98,7 @@ SEARCH-FULLTEXT-001・045 と CLI-BULK-DOWNLOAD-039 の例は「0.22.0 は 4」�
 2. **文の途中の引用（`QuoteStruct`）の字を、文のどこに置くか（#134 の判断 1）。** **勧める: XML に書かれた位置のまま、区切りを足さずに置く。** 文の途中のルビ・数式（034・035）と同じ「XML に書かれた位置」の考え方で、字を足さないので検索の当たり外れが変わらない。改行を入れて文の後ろに置く案は、改行が「項・段落の境目」を表すという今の決まりが崩れるので採らない
 3. **表の欄の区切りを本文に入れるか（#134 の判断 2）。** **勧める: この差分では入れない（今のまま区切りなし）。「できないこと」に書く。** 入れると、表を持つ全部の行の本文が変わり、「変わるのは並びの違う行だけ」を全件で確かめることができなくなる。要るなら別の Issue にする
 4. **行の番号の振り方を、XML の順に変えるか。** 並びを保つ解析にすると、附則の別表・様式・付録や本則の別表類を XML の順に数えることもできるようになる。**勧める: 変えない。** 附則の別表の番号は `get_toc` の `appendices[].index` と `get_law` の `appendix` に同じ番号で渡しているので（GET-TOC-032）、取り込みだけ変えると、`search_fulltext` の `附則(<n>) 別表(<m>)` と取得のツールの番号がずれる。「できないこと」の行は残す
-5. **0.22.0 と書いた例を書き換えるか。** SEARCH-FULLTEXT-001・045・CLI-BULK-DOWNLOAD-039 の例は「0.22.0 は 4」「0.22.0 で作った DB」の形で、0.22.1 の後も 0.22.0 についての記述として正しい。**勧める: 書き換えない（MODIFIED を作らない）。** テストは `CURRENT_INGEST_VERSION` を使うので、定数を 5 にすれば通る見込み（下の「確かめていない点」）
+5. **取り込みの版の数字を書いた例をどうするか。** SEARCH-FULLTEXT-001・045 の例は `current_version: 4` を直に書いていて、受入テストも `toEqual({ db_version: 4, current_version: 4, outdated: false })` のように数字を直に書いている（下の「確かめた値」）。取り込みの版を 5 にすると、例もテストも今の振る舞いと合わなくなる。**勧める: 例の数字を 0.22.1 の値（5）に直す MODIFIED を、この差分に入れる（差分の `specs/search_fulltext/spec.md`）。** 別の案は、例を「今の取り込みの版」のように数字を書かない形に書き換えることで、取り込みの版を上げるたびの MODIFIED が要らなくなるが、例が具体的でなくなり、テストも書き換えが要るので、この差分では採らない。CLI-BULK-DOWNLOAD-039 は「0.22.0 は 4」の形で、0.22.1 の後も正しいので直さない
 6. **版。** **勧める: 0.22.1（patch）。** 応答の形を変えない不具合の修正で、取り込みの版を上げた 0.21.1（#124）と同じ扱い
 7. **承認日。** front matter の `approved` と `pr` を、shuji がマージの前に書く
 
@@ -108,6 +110,7 @@ SEARCH-FULLTEXT-001・045 と CLI-BULK-DOWNLOAD-039 の例は「0.22.0 は 4」�
 | 0.22.0 の取り込みの読み方 | `xml-parser.ts` は `preserveOrder` なしの `XMLParser` で、`extractInlineText()` はオブジェクトのキーの順に字をつなぐ。附則の別表類と本則の別表類は、種類ごとの配列の順で番号を振る | 2026-12-17 02:20 JST、main `0f37d89` を読んだ | 040 |
 | 附則の別表の番号と取得のツール | `src/services/law-tree.ts` の `SUPPL_APPENDIX_TAGS` は別表 → 様式 → 付録の順で、注記に「取り込みの `Suppl<n>_Appendix<m>` の `<m>` と同じ」とある | 同上 | 037、GET-TOC-032 |
 | 取り込みの版 | `INGEST_VERSION = 4`（`src/services/bulk/ingester.ts`）。`CURRENT_INGEST_VERSION = 4`（`src/test-helpers/ingest-preamble-appendix-fixture.ts`） | 同上 | 039 |
+| 取り込みの版を直に書いたテスト | `search_fulltext.test.ts`（20261214-ingest-preamble-appendix）の 166・176・269・277 行に `4`・`5` を直に書いている。`ingest_version` に `'4'` を入れるテストの準備が 4 ファイル（上の「実装の変更」） | 2026-12-17 02:40 JST、main `0f37d89` を `grep` | SEARCH-FULLTEXT-001・045 |
 | 0.21.1 の扱い | `specs/releases/v0.21.1/20261214-ruby-in-fulltext/proposal.md` は「0.21.1（patch）。不具合の修正。…`INGEST_VERSION` を 2 から 3 に上げる」 | 同上 | — |
 
 ## 確かめていない点
@@ -115,7 +118,6 @@ SEARCH-FULLTEXT-001・045 と CLI-BULK-DOWNLOAD-039 の例は「0.22.0 は 4」�
 - 0.22.0 で足した行（前文 67・附則の別表類 2,454・書式と付録 1,100）のうち、並びが違う行の数。0.21.2 の 517 行は、これらの行を含まない。全件の確かめ（上の「実装の変更」）で数える
 - 例の表の行。説明用の XML から組み立てた見込みで、0.22.0 で取り込んだ値ではない。#134 の例の法令（`347AC0000000057` など）の実際の本文は、この草案では確かめていない（e-Gov に VM から取得できず、取得のツールは本則の別表を返さないため）
 - `preserveOrder: true` にしたときの解析の時間と、メモリの使い方
-- 既存のテストが `CURRENT_INGEST_VERSION` を使っていて、数字の 4 を直に書いていないこと（`grep` で全部は確かめていない）
 
 ## この差分の外で見つけたこと
 
