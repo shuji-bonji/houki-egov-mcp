@@ -1,6 +1,6 @@
 ---
-approved:
-pr:
+approved: 2026-12-16
+pr: 137
 implementation: required
 targets: [get_toc, get_law, get_law_range, common_errors]
 ---
