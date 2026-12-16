@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.22.0] - 2026-12-17
 
 `INGEST_VERSION` を 3 から 4 に上げます。DB のスキーマの版（3）は変えません。0.21.2 以前に作った DB は、`--bulk-download-everything` の実行が 1 回要ります。仕様 PR [#136](https://github.com/shuji-bonji/houki-egov-mcp/pull/136)（`20261214-ingest-preamble-appendix`）で承認した差分の実装です。あわせて、仕様 PR [#137](https://github.com/shuji-bonji/houki-egov-mcp/pull/137)（`20261214-read-preamble-suppl-appendix`）で承認した、取得のツールで前文と附則の別表・様式・付録を読む差分を実装します。閉じる Issue: #132・#133。
 
