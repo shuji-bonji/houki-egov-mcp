@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.22.1] - 2026-12-17
 
 0.22.1（patch）で出す予定の変更です。`INGEST_VERSION` を 4 から 5 に上げます。DB のスキーマの版（3）は変えません。0.22.0 以前に作った DB は、`--bulk-download-everything` の実行が 1 回要ります（`search_fulltext` の `note` と `--status` の `[WARN]` が案内します）。仕様 PR [#141](https://github.com/shuji-bonji/houki-egov-mcp/pull/141)（`20261217-ingest-document-order`）で承認した差分の実装です。閉じる Issue: #134。
 
